@@ -14,13 +14,14 @@ function extract(source, start, end) {
 }
 
 // Use the shipped stage, monster definitions, spawn method and boss restore loop.
-// Only the renderer/entity constructor is replaced by a small fixture.
+// Rendering, entity construction and normal-wave scaling use small fixtures.
 function fixture({ stage = "pyramid", mobDmg = 1, t3Boss = false } = {}) {
   const definitions = {};
   const context = {
     Q: def => { definitions[def.id] = def; }, Xe: definitions,
     pyO: [],
     tb: 120, fr: 1e12, rM: 0, lM: 1, H: { music() {} }, d: text => text,
+    qj: () => ({ hp: 1, damage: 1, gems: 1 }),
     um: class {
       constructor(def, x, y, multiplier) {
         Object.assign(this, { def, x, y, damage: def.damage, maxHp: def.hp * multiplier,
@@ -29,9 +30,10 @@ function fixture({ stage = "pyramid", mobDmg = 1, t3Boss = false } = {}) {
     },
   };
   vm.createContext(context);
-  for (const id of ["ghostring", "deviling", "osiris"]) {
+  for (const id of ["ghostring", "deviling", "osiris", "zombie", "skeleton", "familiar", "orc_skeleton", "drainliar", "skel_soldier", "whisper", "skel_archer", "baby_desert_wolf"]) {
     vm.runInContext(extract(data, `Q({id:"${id}"`, ");") + ");", context);
   }
+  vm.runInContext(extract(main, "const stageEnemyDefinitions=", "function stageSpeeds()"), context);
   vm.runInContext("const Ep=" + extract(main, "Ep={", ",Mo=").slice(3) + ";", context);
   vm.runInContext("const pyramid=" + extract(data, ",pyramid:{", ",prt_castle:{").slice(9) + ";", context);
   vm.runInContext("const methods={" + [
@@ -62,7 +64,7 @@ function fixture({ stage = "pyramid", mobDmg = 1, t3Boss = false } = {}) {
   Object.defineProperty(game, "mvpTimed", vm.runInContext("Object.getOwnPropertyDescriptor(methods,'mvpTimed')", context));
   const scheduledSpawn = vm.runInContext("methods.spawn", context);
   const timeUp = vm.runInContext("Object.getOwnPropertyDescriptor(methods,'timeUp').get", context);
-  return { game, spawn: id => spawn.call(game, id, 1, false, { x: 20, y: 40 }),
+  return { game, definitions, spawn: id => spawn.call(game, id, 1, false, { x: 20, y: 40 }),
     restore: bosses => context.restoreBosses.call(game, { bosses }),
     spawnScheduled: () => scheduledSpawn.call(game, .05), deadline: () => timeUp.call(game),
     restoreClock: snapshot => context.restoreClock.call(game, snapshot),
@@ -166,4 +168,44 @@ test("clock migration preserves pre-MVP runs, untimed arenas and other stages", 
   ordinary.restoreClock({ mvpUntil: 660 });
   assert.equal(ordinary.deadline(), 660);
   assert.equal(ordinary.saveClock().mvpTime, undefined);
+});
+
+test("pyramid enemies use the stage's level range without mutating shared monster definitions", () => {
+  const f = fixture();
+  // Exercise production spawning with inert scaling adapters for normal mobs.
+  Object.assign(f.game, { nextEliteAt: Infinity });
+  Object.assign(f.game.script, { ramp: undefined, climb: undefined, hpClimb: undefined, mobCurve: undefined });
+  const definitions = f.definitions;
+  for (const id of ["zombie", "skeleton", "familiar", "orc_skeleton", "drainliar", "skel_soldier", "whisper", "skel_archer", "baby_desert_wolf"]) {
+    const original = { ...definitions[id] };
+    const enemy = f.spawn(id);
+    assert.equal(enemy.def.level, 41, id);
+    assert.equal(enemy.def.id, id);
+    assert.equal(enemy.def.hp, original.hp);
+    assert.equal(enemy.def.damage, original.damage);
+    assert.equal(enemy.def.exp, original.exp);
+    assert.equal(enemy.def.ranged, original.ranged);
+    for (const key of Object.keys(original)) assert.equal(definitions[id][key], original[key]);
+    assert.equal(f.spawn(id).def, enemy.def, "stage definitions must retain identity across spawns");
+  }
+  assert.deepEqual(["ghostring", "deviling", "osiris"].map(id => f.spawn(id).def.level), [42, 43, 44]);
+  const ordinary = fixture({ stage: "payon" });
+  assert.deepEqual(["ghostring", "deviling", "osiris"].map(id => ordinary.spawn(id).def.level), [13, 23, 44]);
+});
+
+test("resuming an airborne boss places it on reachable ground while retaining its saved health", () => {
+  const f = fixture();
+  const snap = { id: "osiris", x: 2039.6, y: 1424, hp: 12345, maxHp: 2600000 };
+  f.game.walk = { nearestReachable: () => [2000, 1392], nearestWalkable: () => assert.fail("reachable ground is available") };
+  f.restore([snap]);
+  const boss = f.game.bosses[0];
+  assert.deepEqual([boss.x, boss.y], [2000, 1392]);
+  assert.deepEqual([boss.hp, boss.maxHp], [snap.hp, snap.maxHp]);
+});
+
+test("boss resume falls back to a walkable tile when the reachable search has no result", () => {
+  const f = fixture();
+  f.game.walk = { nearestReachable: () => null, nearestWalkable: () => [32, 64] };
+  f.restore([{ id: "osiris", x: -1, y: -1, hp: 1200, maxHp: 2600000 }]);
+  assert.deepEqual([f.game.bosses[0].x, f.game.bosses[0].y], [32, 64]);
 });

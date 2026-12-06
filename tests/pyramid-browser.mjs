@@ -67,7 +67,9 @@ export async function verifyPyramid(page) {
     const resume = await page.evaluate(async id => {
       const t = window.__roTest, w = t.getWorld();
       if (!w.bosses.some(b => b.def.id === id)) throw Error(`Scheduled boss did not spawn: ${id}`);
-      const stats = game => game.bosses.map(b => ({ id: b.def.id, damage: b.damage, hp: b.hp, maxHp: b.maxHp, x: b.x, y: b.y }));
+      const stats = game => game.bosses.map(b => ({ id: b.def.id, level: b.def.level,
+        damage: b.damage, hp: b.hp, maxHp: b.maxHp, x: b.x, y: b.y,
+        walkable: game.walk.walkable(b.x,b.y), reachable: game.walk.reachable(b.x,b.y) }));
       const before = stats(w), timeUp = w.timeUp, snapshot = JSON.parse(JSON.stringify(w.snapshot()));
       if (id === "osiris") {
         // Reproduce a battle saved by the old two-minute MVP timer.
@@ -92,7 +94,14 @@ export async function verifyPyramid(page) {
         migratedDeadline: migratedSnapshot?.mvpUntil,
         nextBoss: current.nextBoss, savedNextBoss: snapshot.nextBoss };
     }, id);
-    assert.deepEqual(resume.after, resume.before, `${id} resume changed live boss stats`);
+    const combatStats = ({ x,y,walkable,reachable,...stats }) => stats;
+    assert.deepEqual(resume.after.map(combatStats), resume.before.map(combatStats), `${id} resume changed live boss stats`);
+    for (let i=0;i<resume.after.length;i++) {
+      const before = resume.before[i], after = resume.after[i];
+      assert.ok(after.walkable && after.reachable, `${after.id} resumed outside reachable ground`);
+      if (before.walkable && before.reachable) assert.deepEqual([after.x,after.y], [before.x,before.y]);
+      assert.equal(after.level, { ghostring:42,deviling:43,osiris:44 }[after.id]);
+    }
     assert.equal(resume.restoredTimeUp, resume.timeUp, `${id} resume changed the deadline`);
     if (id === "osiris") assert.ok(Math.abs(resume.timeUp - setup.runLength) < .1, "Osiris must have three minutes before timeout");
     assert.equal(resume.nextBoss, resume.savedNextBoss);
