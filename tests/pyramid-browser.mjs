@@ -4,6 +4,15 @@ export async function verifyPyramid(page) {
   const setup = await page.evaluate(async () => {
     const t = window.__roTest;
     t.close();
+    t.pyramidReady = async () => {
+      const w = t.getWorld();
+      await w.world3d.whenReady();
+      w.god = true;
+      // Confirm pickup reveals without waiting for real-time UI animations
+      // during the synchronous simulation; collection and rewards stay real.
+      w.events.onDrop = () => { w.state = "playing"; };
+      return w;
+    };
     const stage = t.stage("pyramid"), index = t.We.findIndex(s => s.id === "pyramid");
     const c = t.make("knight"), gate = gs => t.Ym(c, index, gs);
     const prerequisite = t.stage("goblin_throne").bosses.at(-1).id;
@@ -14,9 +23,7 @@ export async function verifyPyramid(page) {
     const lockedBelowGs = !gate(369).unlocked, unlockedAtGs = gate(370).unlocked;
     t.io(c);
     await t.start(c, undefined, { ...t.An, bank: 1 }, "pyramid");
-    const w = t.getWorld();
-    await w.world3d.whenReady();
-    w.god = true;
+    const w = await t.pyramidReady();
     return { map: w.map.name, walkable: !!w.walk, runLength: stage.runLength,
       schedule: stage.bosses.map(b => ({ id: b.id, t: b.t })),
       lockedWithoutMvp, campBossInsufficient, lockedBelowGs, unlockedAtGs };
@@ -43,7 +50,8 @@ export async function verifyPyramid(page) {
         }
         if (w.time <= from) throw Error("Pyramid clock did not advance");
         const mobs = w.enemies.filter(e => !e.dead && !e.def.boss);
-        return { time: w.time, bosses: w.bosses.map(b => b.def.id), mobs: mobs.length,
+        return { time: w.time, timeUp: w.timeUp, meteorsOn: w.meteorsOn,
+          bosses: w.bosses.map(b => b.def.id), mobs: mobs.length,
           mobKinds: [...new Set(mobs.map(e => e.def.id))] };
       }, until);
       samples.push(sample);
@@ -60,20 +68,40 @@ export async function verifyPyramid(page) {
       const t = window.__roTest, w = t.getWorld();
       if (!w.bosses.some(b => b.def.id === id)) throw Error(`Scheduled boss did not spawn: ${id}`);
       const stats = game => game.bosses.map(b => ({ id: b.def.id, damage: b.damage, hp: b.hp, maxHp: b.maxHp, x: b.x, y: b.y }));
-      const before = stats(w), snapshot = JSON.parse(JSON.stringify(w.snapshot()));
+      const before = stats(w), timeUp = w.timeUp, snapshot = JSON.parse(JSON.stringify(w.snapshot()));
+      if (id === "osiris") {
+        // Reproduce a battle saved by the old two-minute MVP timer.
+        delete snapshot.mvpTime;
+        snapshot.mvpUntil -= 60;
+      }
       const c = t.st("browser-test");
       t.close();
       await t.start(c, snapshot, { ...t.An, bank: 1 }, "pyramid");
-      const restored = t.getWorld();
-      await restored.world3d.whenReady();
-      restored.god = true;
-      return { id, before, after: stats(restored), nextBoss: restored.nextBoss, savedNextBoss: snapshot.nextBoss };
+      const restored = await t.pyramidReady();
+      let migratedSnapshot;
+      if (id === "osiris") {
+        migratedSnapshot = JSON.parse(JSON.stringify(restored.snapshot()));
+        if (migratedSnapshot.mvpTime !== 180) throw Error("Pyramid save did not record the migrated timer");
+        t.close();
+        await t.start(c, migratedSnapshot, { ...t.An, bank: 1 }, "pyramid");
+        await t.pyramidReady();
+      }
+      const current = t.getWorld();
+      return { id, before, after: stats(current), timeUp, restoredTimeUp: current.timeUp,
+        legacyDeadline: id === "osiris" ? snapshot.mvpUntil : undefined,
+        migratedDeadline: migratedSnapshot?.mvpUntil,
+        nextBoss: current.nextBoss, savedNextBoss: snapshot.nextBoss };
     }, id);
     assert.deepEqual(resume.after, resume.before, `${id} resume changed live boss stats`);
+    assert.equal(resume.restoredTimeUp, resume.timeUp, `${id} resume changed the deadline`);
+    if (id === "osiris") assert.ok(Math.abs(resume.timeUp - setup.runLength) < .1, "Osiris must have three minutes before timeout");
     assert.equal(resume.nextBoss, resume.savedNextBoss);
     resumes.push(resume);
   }
   await advanceTo(719);
+  assert.equal(samples.at(-1).meteorsOn, false, "Pyramid timed out before twelve minutes");
+  await advanceTo(720.2);
+  assert.equal(samples.at(-1).meteorsOn, true, "Pyramid must apply timeout pressure after twelve minutes");
   assert.ok(samples.some(s => s.mobs > 0));
   for (const { id } of setup.schedule) assert.ok(samples.some(s => s.bosses.includes(id)), id);
 
@@ -104,9 +132,6 @@ export async function verifyPyramid(page) {
       const count = w.pickups.length;
       w.forceKill(osiris);
       if (w.pickups.length !== count) throw Error("Osiris awarded duplicate death loot");
-      // Acknowledge item reveals immediately, as the synchronous simulation
-      // does not run the real-time UI animations that normally dismiss them.
-      w.events.onDrop = () => { w.state = "playing"; };
       for (let i = 0; i < 1000 && w.state !== "over"; i++) w.tick(.05);
       if (w.state !== "over") throw Error(`Pyramid did not finish: ${w.state}, time ${w.time}, closeAt ${w.closeAt}`);
       const loot = w.runLoot.map(item => item.id);
