@@ -302,7 +302,7 @@ try {
   report.bosses=await page.evaluate(async()=>{
     const t=window.__roTest;
     const outcomes=[];
-    for(const id of ['gef_dragon_fly','goblin_steamrider']){
+    for(const id of ['gef_dragon_fly','goblin_steamrider','osiris']){
       for(const position of ['center','edge']){
         const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1},'mvp_arena');
         const w=t.getWorld();await w.world3d.whenReady();w.god=true;w.nextBoss=w.script.bosses.length;
@@ -325,9 +325,40 @@ try {
         w.renderWorld();outcomes.push({id,position,skills:brain.skills.length});t.close();
       }
     }
-    if(t.stage('pyramid')||['orc_hero','osiris','baphomet'].some(id=>t.stage('mvp_arena').bosses.some(b=>b.id===id)))throw Error('Unfinished encounters were enabled');
+    if(['orc_hero','baphomet'].some(id=>t.stage('mvp_arena').bosses.some(b=>b.id===id)))throw Error('Unfinished encounters were enabled');
+    if(!t.stage('mvp_arena').bosses.some(b=>b.id==='osiris'))throw Error('Osiris missing from the MVP challenge');
     return outcomes;
   });
+
+  report.pyramid=await page.evaluate(async()=>{
+    const t=window.__roTest;t.close();
+    const stage=t.stage('pyramid');
+    if(stage?.map!=='pyramid'||stage.bosses.map(b=>b.id).join()!=='ghostring,deviling,osiris')throw Error('Pyramid stage definition is incomplete');
+    const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1},'pyramid');
+    const w=t.getWorld();await w.world3d.whenReady();w.god=true;
+    if(w.map.name!=='pyramid'||!w.walk)throw Error('Pyramid map did not load');
+    w.waveTime=400;
+    for(let tick=0;tick<600;tick++){w.state='playing';w.tick(.05);}
+    const mobs=w.enemies.filter(e=>!e.dead&&!e.def.boss);
+    if(!mobs.length)throw Error('Pyramid waves did not spawn');
+    const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);
+    const damage={};
+    for(const id of ['ghostring','deviling','osiris']){
+      const boss=w.spawnBoss(id,x+80,y+80);if(!boss)throw Error('Pyramid boss failed to spawn '+id);
+      damage[id]=boss.damage;boss.hp=boss.maxHp=1e9;
+    }
+    if(damage.ghostring<damage.osiris*.5||damage.deviling<damage.osiris*.5)throw Error('Pyramid mini-bosses were not scaled: '+JSON.stringify(damage));
+    for(let tick=0;tick<1200;tick++){w.state='playing';w.tick(.05);}
+    const osiris=w.bosses.find(b=>b.def.id==='osiris');
+    const nearest=w.walk.nearestWalkable(osiris.x,osiris.y);
+    if(!Number.isFinite(osiris.x)||Math.hypot(nearest[0]-osiris.x,nearest[1]-osiris.y)>90)throw Error('Osiris left the pyramid');
+    w.renderWorld();
+    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage};
+  });
+  await page.waitForTimeout(1500);
+  await page.screenshot({path:fileURLToPath(new URL('pyramid.png',results))});
+  await page.evaluate(()=>window.__roTest.close());
+  console.log('Pyramid:',JSON.stringify(report.pyramid));
 
   await page.reload({waitUntil:'domcontentloaded'});await ready();
   report.persisted=await page.evaluate(()=>{const t=window.__roTest,c=t.st('browser-test');return {job:c.job,cloth:c.look.cloth,pet:t.Bc().pets.dark_snake_lord,dyes:t.sC(),cards:Object.keys(t.Pt().cards)}});
