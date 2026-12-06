@@ -422,6 +422,33 @@ try {
   await page.evaluate(()=>window.__roTest.close());
   console.log('Labyrinth:',JSON.stringify(report.labyrinth));
 
+  report.hardBosses=await page.evaluate(async()=>{
+    const t=window.__roTest,outcomes=[];
+    for(const [stage,id,skill] of [['pyramid','osiris','Sello de la pirámide'],['orc_village','orc_hero','Furia orca'],['labyrinth','baphomet','Rayos del abismo']]){
+      t.close();
+      const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1,bossUp:1},stage);
+      const w=t.getWorld();await w.world3d.whenReady();
+      if(!w.t3Boss)throw Error('Stronger bosses were not enabled on '+stage);
+      // Standalone runs make the player invulnerable; switch that off so the hit can be measured.
+      w.localCombatBoost=false;w.noSummons=true;
+      const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);w.player.x=x;w.player.y=y;
+      const boss=w.spawnBoss(id,x+120,y);boss.hp=boss.maxHp=1e9;
+      const brain=w.bossBrain(boss);w.bossBrains.delete(boss);
+      const extra=brain.skills.find(k=>k.name===skill);
+      if(!extra)throw Error('Missing stronger-boss skill '+skill);
+      const before=w.hp;
+      boss.busyUntil=w.time+extra.run(w,boss,{aim:()=>({x,y}),rnd:()=>.25});
+      for(let tick=0;tick<120;tick++){w.state='playing';w.player.x=x;w.player.y=y;w.tick(.05);}
+      const nearest=w.walk.nearestWalkable(boss.x,boss.y);
+      if(!Number.isFinite(boss.x)||Math.hypot(nearest[0]-boss.x,nearest[1]-boss.y)>90)throw Error(id+' left the map');
+      if(!(w.hp<before))throw Error(skill+' never hit the player');
+      outcomes.push({stage,id,skill,skills:brain.skills.length,hpLost:+(1-w.hp/before).toFixed(2)});
+      t.close();
+    }
+    return outcomes;
+  });
+  console.log('Stronger bosses:',JSON.stringify(report.hardBosses));
+
   await page.reload({waitUntil:'domcontentloaded'});await ready();
   report.persisted=await page.evaluate(()=>{const t=window.__roTest,c=t.st('browser-test');return {job:c.job,cloth:c.look.cloth,pet:t.Bc().pets.dark_snake_lord,dyes:t.sC(),cards:Object.keys(t.Pt().cards)}});
   assert.equal(report.persisted.cloth,0); // Combat fixtures never auto-apply a claimed dye.
