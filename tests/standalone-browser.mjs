@@ -302,7 +302,7 @@ try {
   report.bosses=await page.evaluate(async()=>{
     const t=window.__roTest;
     const outcomes=[];
-    for(const id of ['gef_dragon_fly','goblin_steamrider','osiris']){
+    for(const id of ['gef_dragon_fly','goblin_steamrider','osiris','orc_hero']){
       for(const position of ['center','edge']){
         const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1},'mvp_arena');
         const w=t.getWorld();await w.world3d.whenReady();w.god=true;w.nextBoss=w.script.bosses.length;
@@ -325,8 +325,8 @@ try {
         w.renderWorld();outcomes.push({id,position,skills:brain.skills.length});t.close();
       }
     }
-    if(['orc_hero','baphomet'].some(id=>t.stage('mvp_arena').bosses.some(b=>b.id===id)))throw Error('Unfinished encounters were enabled');
-    if(!t.stage('mvp_arena').bosses.some(b=>b.id==='osiris'))throw Error('Osiris missing from the MVP challenge');
+    if(t.stage('mvp_arena').bosses.some(b=>b.id==='baphomet'))throw Error('Unfinished encounters were enabled');
+    for(const id of ['osiris','orc_hero'])if(!t.stage('mvp_arena').bosses.some(b=>b.id===id))throw Error(id+' missing from the MVP challenge');
     return outcomes;
   });
 
@@ -359,6 +359,37 @@ try {
   await page.screenshot({path:fileURLToPath(new URL('pyramid.png',results))});
   await page.evaluate(()=>window.__roTest.close());
   console.log('Pyramid:',JSON.stringify(report.pyramid));
+
+  report.orcVillage=await page.evaluate(async()=>{
+    const t=window.__roTest;t.close();
+    const stage=t.stage('orc_village');
+    if(stage?.map!=='gef_fild10'||stage.bosses.map(b=>b.id).join()!=='high_orc,goblin_leader,orc_hero')throw Error('Orc Village stage definition is incomplete');
+    const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1},'orc_village');
+    const w=t.getWorld();await w.world3d.whenReady();w.god=true;
+    if(w.map.name!=='gef_fild10'||!w.walk)throw Error('Orc Village map did not load');
+    w.waveTime=400;
+    for(let tick=0;tick<600;tick++){w.state='playing';w.tick(.05);}
+    const mobs=w.enemies.filter(e=>!e.dead&&!e.def.boss);
+    if(!mobs.some(e=>e.def.id.startsWith('orc_')))throw Error('Orc Village waves did not spawn orcs');
+    const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);
+    const damage={};
+    for(const id of ['high_orc','goblin_leader','orc_hero']){
+      const boss=w.spawnBoss(id,x+80,y+80);if(!boss)throw Error('Orc Village boss failed to spawn '+id);
+      damage[id]=boss.damage;boss.hp=boss.maxHp=1e9;
+    }
+    if(damage.high_orc<damage.orc_hero*.5||damage.goblin_leader<damage.orc_hero*.5)throw Error('Orc Village mini-bosses were not scaled: '+JSON.stringify(damage));
+    for(let tick=0;tick<1200;tick++){w.state='playing';w.tick(.05);}
+    const hero=w.bosses.find(b=>b.def.id==='orc_hero');
+    const nearest=w.walk.nearestWalkable(hero.x,hero.y);
+    if(!Number.isFinite(hero.x)||Math.hypot(nearest[0]-hero.x,nearest[1]-hero.y)>90)throw Error('Orc Hero left the village');
+    const summoned=w.enemies.filter(e=>!e.dead&&e.def.id==='orc_warrior').length;
+    w.renderWorld();
+    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,orcWarriors:summoned};
+  });
+  await page.waitForTimeout(1500);
+  await page.screenshot({path:fileURLToPath(new URL('orc-village.png',results))});
+  await page.evaluate(()=>window.__roTest.close());
+  console.log('Orc Village:',JSON.stringify(report.orcVillage));
 
   await page.reload({waitUntil:'domcontentloaded'});await ready();
   report.persisted=await page.evaluate(()=>{const t=window.__roTest,c=t.st('browser-test');return {job:c.job,cloth:c.look.cloth,pet:t.Bc().pets.dark_snake_lord,dyes:t.sC(),cards:Object.keys(t.Pt().cards)}});
