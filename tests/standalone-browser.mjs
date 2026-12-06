@@ -8,6 +8,7 @@ import { STANDALONE_GEAR_IDS } from "../ro-survivors-frontend-2026-12-02/standal
 import { verifyTalentGates } from "./talent-gates-browser.mjs";
 import { verifyPyramid } from "./pyramid-browser.mjs";
 import { verifyPyramidGameplay } from "./pyramid-gameplay-browser.mjs";
+import { verifyPyramidEdges } from "./pyramid-edge-browser.mjs";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const results = new URL("../test-results/", import.meta.url);
@@ -45,7 +46,7 @@ window.__roTest={
  },
  classes:()=>za.map(j=>({id:j.id,base:j.base,skills:[...new Set(Object.values(It).filter(t=>t.job===j.id&&t.learn).map(t=>t.learn))]})),
  extended:()=>Wt.filter(j=>j.tier==='extended').map(j=>({id:j.id,skills:Object.values(we).filter(s=>s.job===j.id&&s.create).map(s=>s.id)})),
- stage:id=>pt[id],classDef:_e,We,Ym,Xe,eb,
+ stage:id=>pt[id],classDef:_e,We,Ym,Xe,eb,translate:d,
  setMode(fn){const previous=isStandaloneGame;isStandaloneGame=fn;return previous;}
 };`;
 
@@ -335,6 +336,8 @@ try {
     return outcomes;
   });
 
+  report.pyramidEdges=await verifyPyramidEdges(page);
+  await page.screenshot({path:fileURLToPath(new URL('pyramid-hard-mode.png',results))});
   report.pyramidGameplay=await verifyPyramidGameplay(page);
   report.pyramid=await verifyPyramid(page);
   await page.waitForTimeout(1500);
