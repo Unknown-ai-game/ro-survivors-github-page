@@ -13,6 +13,17 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 電腦可用 `WASD`、方向鍵或點擊地面移動，靠近 NPC 後按空白鍵交談。手機可用觸控搖桿移動。
 
+## 南門多人聊天室
+
+在角色選擇畫面選好人物，按「南門聊天室」即可與其他玩家進入同一個普隆德拉南門入口廣場。
+
+- 點擊地面、使用 `WASD`／方向鍵或手機觸控移動。
+- 沿用原本的聊天介面，在下方輸入文字並按 Enter；訊息也會顯示在說話人物的頭上。保留「頻道」與「一般」，可使用表情及調整聊天視窗大小。
+- 點聊天紀錄中的玩家名字或地圖上的玩家名可開啟密語，也可輸入 `/w "玩家名稱" 訊息`；`/r 訊息` 會回覆最近傳密語給你的人。密語只顯示在雙方聊天紀錄，不會冒出公開泡泡。
+- 小地圖標示可活動的區域，地形碰撞與活動邊界會限制人物移動。
+- 鏡頭到地形邊緣會停止跟隨，避免靠近城門或使用窄高視窗時露出圖外背景。
+- 按「離開廣場」回到角色選擇。角色與單機戰鬥進度仍使用原本的本機存檔。
+
 ## 存檔
 
 角色和進度會儲存在瀏覽器的本機儲存空間（Local Storage）。重開機後，用同一個瀏覽器設定檔開啟相同網址即可繼續遊玩。存檔會在清除網站資料時移除，換瀏覽器或裝置時也會使用各自的存檔。
@@ -82,3 +93,49 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 - **部署成功但網站暫時顯示 404**。等幾分鐘後，從 **Settings → Pages → Visit site** 再開一次。
 
 [Fork 說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/fork-a-repo)
+
+## 同步上游更新
+
+同步會把上游專案的新程式碼更新到你的 fork；部署則把你 fork 裡的遊戲發布到 GitHub Pages。可以手動 Sync fork 更新，或讓 Auto Sync 定時同步。
+
+### 手動同步（Sync fork）
+
+1. 開啟**自己的 fork**，回到 **Code** 分頁，確認選的是預設分支，通常是 `main`。
+2. 在檔案列表上方按 **Sync fork**，查看上游有哪些新提交。
+3. 按 **Update branch**，把上游更新合併到自己的分支。若顯示 **This branch is not behind the upstream**，表示目前已是最新版本。
+4. 若更新包含遊戲程式或部署相關檔案，到 **Actions → Deploy RO Survivors to GitHub Pages** 查看進度，等 **deploy** 出現綠色勾勾後再開啟遊戲。只同步 README 等文件時，不會重新部署。
+
+![GitHub fork 首頁檔案列表上方的 Sync fork 選單](docs/images/github-sync-fork.png)
+
+操作方式可參考 [GitHub 官方同步說明](https://docs.github.com/en/pull-requests/how-tos/work-with-forks/syncing-a-fork)。如果同步時出現衝突，需先解決衝突；**Discard commits** 會捨棄自己的提交，請勿把它當成一般同步按鈕。
+
+### 自動同步（Auto Sync）
+
+**工作流程啟用後就會自動同步**，不需設定變數、Secret 或個人 Token。
+
+**新 fork 第一次需要啟用 Auto Sync 的原因**：GitHub 為了避免每份 fork 都自動執行原專案的排程、產生不必要的運算，會預設停用新 fork 的排程工作流程。因此，fork 時雖然會複製 Auto Sync 的檔案，仍需先在自己的 fork 啟用，排程才會開始執行。這是 GitHub 的平台規則，專案沒有另外加設定開關。[GitHub 官方規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+
+啟用後，每 6 小時檢查一次上游 `Unknown-ai-game/ro-survivors-github-page` 的最新 `main`，有新提交才同步並執行自己的 Pages 部署；沒有更新就跳過。排程可能延遲。**自動同步不等待上游測試或發布結果**，自己的 Pages 仍會先通過既有輕量檢查才部署。
+
+**首次啟用步驟**：
+
+1. 先完成前面的 GitHub Pages 設定與第一次部署。舊 fork 請先手動 **Sync fork → Update branch**，取得 Auto Sync 工作流程。
+2. 在**自己的 fork** 點上方的 **Actions**。若整個 Actions 頁面提示工作流程尚未啟用，先按畫面上的啟用按鈕。
+3. 在左側工作流程列表點 **Auto Sync**。若右側顯示停用提示，按 **Enable workflow**；如果沒有停用提示，這一步可略過。
+4. 想立即檢查更新時，按 **Run workflow**，在 **Branch** 選預設分支（通常是 `main`），再按彈出選單中的 **Run workflow**。也可以等待下一次排程，不一定要手動執行。
+5. 若有同步更新，到 **Actions → Deploy RO Survivors to GitHub Pages** 確認 **deploy** 出現綠色勾勾。若 Auto Sync 顯示「已是最新版本，不需同步或重新部署」，本次沒有另外部署是正常的。
+
+完成啟用後，Auto Sync 就會每 6 小時自動檢查，無需每次再按 **Enable workflow** 或 **Run workflow**。
+
+![在 Actions 左側選擇 Auto Sync](docs/images/github-enable-workflow.png)
+
+在 **Actions** 左側選擇 **Auto Sync**。[啟用工作流程說明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+
+**停止自動同步**：到 **Actions → Auto Sync → ⋯ → Disable workflow** 即可。已經啟動的流程需另外到 Actions 取消。手動 Sync fork 與手動部署仍可使用。
+
+**需要手動處理的情況**：
+
+- **fork 有自己的提交或歷史已分岔**：Auto Sync 只做快轉更新，不會自動合併、強制推送或刪除自己的提交。請手動同步並檢查客製修改。
+- **上游更新涉及 workflow 權限，或分支保護阻止更新**：流程會停止並保留原分支；請先手動 Sync fork 或依儲存庫規則處理，不需要為了同步而放寬保護或提供個人 Token。
+- **同步成功，但部署未啟動或失敗**：到 **Actions → Deploy RO Survivors to GitHub Pages → Run workflow**，選預設分支手動重新部署。Auto Sync 不會追蹤或重試部署；沒有新提交時也不會再次部署。
+- **長期沒有自動執行**：公開儲存庫連續 60 天沒有活動時，GitHub 會停用排程；到 **Actions → Auto Sync → Enable workflow** 重新啟用。[GitHub 排程停用規則](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
