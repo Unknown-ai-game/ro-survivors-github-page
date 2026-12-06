@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { STANDALONE_GEAR_IDS } from "../ro-survivors-frontend-2026-12-02/standalone-content.js";
 import { verifyTalentGates } from "./talent-gates-browser.mjs";
+import { verifyPyramid } from "./pyramid-browser.mjs";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const results = new URL("../test-results/", import.meta.url);
@@ -43,7 +44,7 @@ window.__roTest={
  },
  classes:()=>za.map(j=>({id:j.id,base:j.base,skills:[...new Set(Object.values(It).filter(t=>t.job===j.id&&t.learn).map(t=>t.learn))]})),
  extended:()=>Wt.filter(j=>j.tier==='extended').map(j=>({id:j.id,skills:Object.values(we).filter(s=>s.job===j.id&&s.create).map(s=>s.id)})),
- stage:id=>pt[id],classDef:_e,
+ stage:id=>pt[id],classDef:_e,We,Ym,
  setMode(fn){const previous=isStandaloneGame;isStandaloneGame=fn;return previous;}
 };`;
 
@@ -64,7 +65,10 @@ try {
   assert.equal(main.split(petRoll).length-1,1);
   // Deterministically exercise both RNG outcomes without changing production
   // randomness or writing any test controls into the shipped bundle.
-  const instrumented=main.replace(petRoll,"(window.__roPetDropRoll??ge())<un(!!e.def.boss)*c");
+  const gearRoll="ge()<ry(gear.id,gear.rate,f)*i";
+  assert.equal(main.split(gearRoll).length-1,1);
+  const instrumented=main.replace(petRoll,"(window.__roPetDropRoll??ge())<un(!!e.def.boss)*c")
+    .replace(gearRoll,"(window.__roGearDropRoll??ge())<ry(gear.id,gear.rate,f)*i");
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: instrumented + hook }));
   const ready = async () => {
     await page.waitForFunction(() => window.__roTest && !document.querySelector("#sp-play").disabled, undefined, { timeout: 120000 });
@@ -330,35 +334,11 @@ try {
     return outcomes;
   });
 
-  report.pyramid=await page.evaluate(async()=>{
-    const t=window.__roTest;t.close();
-    const stage=t.stage('pyramid');
-    if(stage?.map!=='pyramid'||stage.bosses.map(b=>b.id).join()!=='ghostring,deviling,osiris')throw Error('Pyramid stage definition is incomplete');
-    const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1},'pyramid');
-    const w=t.getWorld();await w.world3d.whenReady();w.god=true;
-    if(w.map.name!=='pyramid'||!w.walk)throw Error('Pyramid map did not load');
-    w.waveTime=400;
-    for(let tick=0;tick<600;tick++){w.state='playing';w.tick(.05);}
-    const mobs=w.enemies.filter(e=>!e.dead&&!e.def.boss);
-    if(!mobs.length)throw Error('Pyramid waves did not spawn');
-    const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);
-    const damage={};
-    for(const id of ['ghostring','deviling','osiris']){
-      const boss=w.spawnBoss(id,x+80,y+80);if(!boss)throw Error('Pyramid boss failed to spawn '+id);
-      damage[id]=boss.damage;boss.hp=boss.maxHp=1e9;
-    }
-    if(damage.ghostring<damage.osiris*.5||damage.deviling<damage.osiris*.5)throw Error('Pyramid mini-bosses were not scaled: '+JSON.stringify(damage));
-    for(let tick=0;tick<1200;tick++){w.state='playing';w.tick(.05);}
-    const osiris=w.bosses.find(b=>b.def.id==='osiris');
-    const nearest=w.walk.nearestWalkable(osiris.x,osiris.y);
-    if(!Number.isFinite(osiris.x)||Math.hypot(nearest[0]-osiris.x,nearest[1]-osiris.y)>90)throw Error('Osiris left the pyramid');
-    w.renderWorld();
-    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage};
-  });
+  report.pyramid=await verifyPyramid(page);
   await page.waitForTimeout(1500);
   await page.screenshot({path:fileURLToPath(new URL('pyramid.png',results))});
-  await page.evaluate(()=>window.__roTest.close());
-  console.log('Pyramid:',JSON.stringify(report.pyramid));
+  await page.evaluate(()=>{window.__roTest.close();window.__roTest.hideGameover();});
+  console.log('Pyramid:',JSON.stringify(report.pyramid.ending));
 
   await page.reload({waitUntil:'domcontentloaded'});await ready();
   report.persisted=await page.evaluate(()=>{const t=window.__roTest,c=t.st('browser-test');return {job:c.job,cloth:c.look.cloth,pet:t.Bc().pets.dark_snake_lord,dyes:t.sC(),cards:Object.keys(t.Pt().cards)}});
