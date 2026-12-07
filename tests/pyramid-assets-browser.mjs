@@ -8,6 +8,9 @@ export async function verifyPyramidAssets(page) {
     await t.start(t.make("knight"), undefined, { ...t.An, bank: 1 }, "pyramid");
     const w = t.getWorld();
     await w.world3d.whenReady();
+    const effect = t.scene().sheet("fx_pyramid_blackbubble");
+    if (!effect.loaded) throw Error("Native Pyramid effect was not preloaded");
+    if (w.gloom || w.script.mood) throw Error("Pyramid still applies a custom atmosphere");
     w.god = true; w.bossArena = true;
     w.events.onAnnounce = () => {};
     const ids = ["mummy", "ancient_mummy", "isis", "matyr", "mimic", "osiris"];
@@ -31,11 +34,16 @@ export async function verifyPyramidAssets(page) {
     w.renderWorld();
     t.app.render();
     return { width: w.map.width, height: w.map.height, walkW: w.walk.w, walkH: w.walk.h,
+      nativeEffect: { url: effect.url, loaded: effect.loaded },
+      nativeMinimap: w.map.minimapSource, customAtmosphere: !!w.gloom,
       start: w.map.start, player: { x: w.player.x, y: w.player.y }, models: w.map.models.instances.length,
       startWalkable: w.walk.walkable(w.player.x, w.player.y), monsters };
   });
   assert.deepEqual([report.width, report.height, report.walkW, report.walkH], [102, 102, 204, 204]);
   assert.equal(report.models, 553);
+  assert.ok(report.nativeEffect.loaded);
+  assert.ok(report.nativeEffect.url.endsWith("/sprites/pyramid/fx_pyramid_blackbubble.png"));
+  assert.equal(report.customAtmosphere, false);
   assert.ok(report.startWalkable);
   assert.deepEqual([report.player.x, report.player.y], report.start.map(value => (value + .5) * 32));
   for (const monster of report.monsters) {

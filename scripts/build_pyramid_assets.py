@@ -14,6 +14,7 @@ import tempfile
 
 import numpy as np
 from PIL import Image, ImageOps
+from PIL.PngImagePlugin import PngInfo
 
 from ro_client_assets import Client, Reader, read_actions, read_model, read_sprite, read_world
 
@@ -23,6 +24,13 @@ MONSTERS = ("mummy", "ancient_mummy", "isis", "matyr", "mimic", "osiris")
 
 def dump(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def source_metadata(source):
+    info = PngInfo()
+    origin = source.encode('unicode_escape').decode('ascii')
+    info.add_text('impeccable:prompt',f'Origin: supplied RAGNAROK_261002.exe; {origin}. Native client artwork; format conversion and original ACT transforms only.')
+    return info
 
 
 def connected_mask(mask):
@@ -129,9 +137,8 @@ def build_map(client, target, name="moc_pryd06"):
     mask.tofile(target/"walk.bin")
     raw["heights"][:,:,[2,3,0,1]].astype("<f4").tofile(target/"altitude.bin")
     start = min(connected,key=lambda p:(p[0]-gw*.5)**2+(p[1]-gh*.8)**2)
-    mini = np.full((gh,gw,3),[83,60,38],dtype=np.uint8)
-    mini[mask==1] = [210,173,112]
-    Image.fromarray(mini).resize((512,512),Image.Resampling.NEAREST).save(target/"minimap.png")
+    minimap_source = f"data/texture/유저인터페이스/map/{name}.bmp"
+    client.image(minimap_source,transparent=True).save(target/"minimap.png",optimize=True,pnginfo=source_metadata(minimap_source))
 
     instances,fires,lighting = read_world(client.read(f"data/{name}.rsw"))
     model_files = sorted({item["file"] for item in instances})
@@ -153,20 +160,24 @@ def build_map(client, target, name="moc_pryd06"):
          "collision":{"file":"walk.bin","w":gw,"h":gh},"altitude":{"file":"altitude.bin","w":gw,"h":gh},
          "width":width,"height":height,"zoom":zoom,"lightmapCell":6,"atlas":"atlas.png","cells":"cells.bin",
          "heights":"heights.bin","walls":"walls.bin","shadow":"shadow.png","light":"light.png","minimap":"minimap.png",
+         "minimapSource":minimap_source,
          "warps":[],"start":[start[0],start[1]],"fires":[{"x":(width*zoom/2+p[0])*64/zoom,
          "y":(height*zoom/2-p[2])*64/zoom,"h":-p[1]*64/zoom} for p in fires]})
     return {"source":name,"width":width,"height":height,"walkableCells":int(mask.sum()),
             "discardedDisconnectedCells":discarded,"models":len(models),"instances":len(instances)}
 
 
-def build_monster(client,name,target,manifest):
-    images = read_sprite(client.read(f"data/sprite/몬스터/{name}.spr"))
-    actions,sounds = read_actions(client.read(f"data/sprite/몬스터/{name}.act"))
+def build_sprite(client,name,target,manifest,source=None,effect=False):
+    source = source or f"data/sprite/몬스터/{name}"
+    images = read_sprite(client.read(source+'.spr'))
+    actions,sounds = read_actions(client.read(source+'.act'))
+    directions = 1 if effect else 8
+    states = ("a0",) if effect else ("idle","walk","attack","hurt","die")
     rendered,frames,lookup,exported = [],[],{},{}
-    for group,state in enumerate(("idle","walk","attack","hurt","die")):
+    for group,state in enumerate(states):
         dirs,events = [],{}
-        for direction in range(8):
-            action = actions[group*8+direction]
+        for direction in range(directions):
+            action = actions[group*directions+direction]
             sequence = []
             for step,(layers,sound) in enumerate(action["frames"]):
                 parts = []
@@ -204,17 +215,17 @@ def build_monster(client,name,target,manifest):
                     rendered.append((image,anchor))
                 sequence.append(lookup[key])
                 if 0 <= sound < len(sounds) and sounds[sound].lower().endswith('.wav'):
-                    source = 'data/wav/'+sounds[sound]
-                    if source.replace('\\','/').casefold() in client.files:
+                    wav_source = 'data/wav/'+sounds[sound]
+                    if wav_source.replace('\\','/').casefold() in client.files:
                         sound_id = 'pyramid_' + Path(sounds[sound].replace('\\','/')).stem
                         sound_path = f"sounds/pyramid/{sound_id}.wav"
                         path = target.parent.parent/sound_path
                         path.parent.mkdir(parents=True,exist_ok=True)
-                        path.write_bytes(client.read(source))
+                        path.write_bytes(client.read(wav_source))
                         manifest['sounds'][sound_id] = sound_path
                         events[str(step)] = sound_id
             dirs.append(sequence)
-        exported[state] = {"delay":actions[group*8]["delay"],"dirs":dirs,"sounds":events}
+        exported[state] = {"delay":actions[group*directions]["delay"],"dirs":dirs,"sounds":events}
     atlas_width = 1024
     cursor_x = cursor_y = row_h = 0
     positions = []
@@ -228,10 +239,10 @@ def build_monster(client,name,target,manifest):
     for (image,anchor),(x,y) in zip(rendered,positions):
         sheet.paste(image,(x,y))
         frames.append([x,y,*image.size,*anchor])
-    sheet.save(target/(name+'.png'),optimize=True)
+    sheet.save(target/(name+'.png'),optimize=True,**({'pnginfo':source_metadata(source+'.spr / .act')} if effect else {}))
     dump(target/(name+'.json'),{"image":name+'.png',"frames":frames,"actions":exported})
     manifest['sprites'][name] = 'sprites/pyramid/'+name+'.json'
-    return {"id":name,"sourceFrames":len(images),"compositedFrames":len(frames),"directions":8,"sourceActions":len(actions)}
+    return {"id":name,"source":source,"sourceFrames":len(images),"compositedFrames":len(frames),"directions":directions,"sourceActions":len(actions)}
 
 
 def main():
@@ -241,12 +252,16 @@ def main():
     client = Client(args.source.resolve())
     manifest_path = ASSETS/'manifest.json'
     manifest = json.loads(manifest_path.read_text())
+    for category,folder in (('sprites','sprites/pyramid/'),('sounds','sounds/pyramid/')):
+        manifest[category] = {key:value for key,value in manifest[category].items() if not value.startswith(folder)}
     (ASSETS.parent.parent/'test-results').mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='pyramid-import-',dir=ASSETS.parent.parent/'test-results') as temporary:
         stage = Path(temporary)
         (stage/'sprites/pyramid').mkdir(parents=True)
         report = build_map(client,stage/'maps/pyramid')
-        monsters = [build_monster(client,name,stage/'sprites/pyramid',manifest) for name in MONSTERS]
+        monsters = [build_sprite(client,name,stage/'sprites/pyramid',manifest) for name in MONSTERS]
+        effects = [build_sprite(client,'fx_pyramid_blackbubble',stage/'sprites/pyramid',manifest,
+                                source='data/sprite/이팩트/black_bubble/large/blackbubble_large',effect=True)]
         for relative in ['maps/pyramid','sprites/pyramid','sounds/pyramid']:
             src,dest = stage/relative,ASSETS/relative
             if not src.exists():
@@ -257,8 +272,16 @@ def main():
             shutil.copytree(src,dest)
     manifest['maps']['pyramid'] = 'maps/pyramid/map.json'
     manifest_path.write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
+    outputs = []
+    for folder in ('maps/pyramid','sprites/pyramid','sounds/pyramid'):
+        for path in sorted((ASSETS/folder).rglob('*')):
+            if path.is_file() and path.name != 'import-provenance.json':
+                data = path.read_bytes()
+                outputs.append({"file":path.relative_to(ASSETS).as_posix(),"bytes":len(data),
+                                "sha256":hashlib.sha256(data).hexdigest()})
     dump(ASSETS/'maps/pyramid/import-provenance.json',{
         "installer":"RAGNAROK_261002.exe","installerSHA256":"3d4202eb52b885b94b4e84b40ae5669b97d0c3649a8302f2246d0d1af0e1dc71",
-        "map":report,"monsters":monsters,"sources":list(client.used.values()),
-        "notes":"Native SPR pixels, ACT timing and GAT terrain. No generated artwork or recoloring."})
-    print(json.dumps({"map":report,"monsters":monsters},ensure_ascii=False))
+        "map":report,"monsters":monsters,"effects":effects,"sources":list(client.used.values()),
+        "outputs":outputs,"missing":[],
+        "notes":"Native GND/RSW/GAT map, client minimap, SPR pixels and ACT timing. Only format conversion, ACT transforms and atlas packing; no generated artwork or custom recoloring."})
+    print(json.dumps({"map":report,"monsters":monsters,"effects":effects},ensure_ascii=False))

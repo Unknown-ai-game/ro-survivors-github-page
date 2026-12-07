@@ -60,6 +60,12 @@ export async function verifyPyramidEdges(page) {
     w.god=true;w.bossArena=true;
     w.events.onDrop=()=>{w.state="playing";};
     const hits=[];
+    let nativeImpacts=0;
+    const addFx=w.addFx;
+    w.addFx=function(effect,...args){
+      if(effect.view?.children?.some(sprite=>sprite.sheet?.id==="fx_pyramid_blackbubble"))nativeImpacts++;
+      return addFx.call(this,effect,...args);
+    };
     w.hurtPlayer=(damage,boss,pure)=>hits.push({id:boss?.def.id,damage,pure,maxHp:w.stats.maxHp});
     const results=[];
     for(const id of ids){
@@ -67,6 +73,7 @@ export async function verifyPyramidEdges(page) {
       const boss=w.spawnBoss(id,x,y),brain=w.bossBrain(boss),extra=brain.skills.at(-1);
       w.bossBrains.delete(boss);
       const before=hits.length;
+      const beforeEffects=nativeImpacts;
       boss.busyUntil=w.time+extra.run(w,boss,{aim:()=>({x:w.player.x,y:w.player.y}),rnd:()=>.25});
       for(let i=0;i<100;i++)w.tick(.05);
       const delivered=hits.slice(before).filter(hit=>hit.id===id&&hit.pure);
@@ -76,14 +83,14 @@ export async function verifyPyramidEdges(page) {
       for(let i=0;i<100;i++)w.tick(.05);
       w.renderWorld();
       results.push({id,normal:normal[id],skills:brain.skills.length,hp:boss.maxHp,damage:boss.damage,
-        name:t.translate(extra.name),delivered,canceledAfterDeath:hits.length===afterKill});
+        name:t.translate(extra.name),delivered,nativeImpacts:nativeImpacts-beforeEffects,canceledAfterDeath:hits.length===afterKill});
     }
-    // Leave the ring warnings visible for the caller's screenshot.
+    // Leave native impact frames and subsequent ring warnings visible together.
     const [x,y]=w.walk.nearestWalkable(w.player.x-40,w.player.y);
     const osiris=w.spawnBoss("osiris",x,y),skill=w.bossBrain(osiris).skills.at(-1);
     w.bossBrains.delete(osiris);
     skill.run(w,osiris,{aim:()=>({x:w.player.x,y:w.player.y}),rnd:()=>.25});
-    for(let i=0;i<16;i++)w.tick(.05);
+    for(let i=0;i<36;i++)w.tick(.05);
     w.renderWorld();
     return {enabled:w.t3Boss,maxHp:w.stats.maxHp,language:document.documentElement.lang,results};
   });
@@ -93,6 +100,7 @@ export async function verifyPyramidEdges(page) {
     assert.equal(boss.skills,boss.normal.skills+1);
     assert.ok(boss.hp>boss.normal.hp&&boss.damage>boss.normal.damage);
     assert.ok(boss.delivered.length>0,`${boss.id} enhanced attack never hit the target fixture`);
+    assert.ok(boss.nativeImpacts>0,`${boss.id} did not render its native client impact`);
     assert.ok(boss.delivered.every(hit=>Math.abs(hit.damage-hit.maxHp*.3)<1e-8));
     assert.ok(boss.canceledAfterDeath,`${boss.id} attack continued after death`);
     if(hardMode.language==="zh-TW")assert.equal(boss.name,{ghostring:"墓穴迴響",deviling:"暗影之翼",osiris:"墓穴環陣"}[boss.id]);

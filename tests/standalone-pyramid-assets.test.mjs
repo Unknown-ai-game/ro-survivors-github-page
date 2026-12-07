@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { PYRAMID_MONSTERS, PYRAMID_WAVES } from "../ro-survivors-frontend-2026-12-02/standalone-pyramid.js";
@@ -15,6 +16,36 @@ const floats = path => {
   assert.equal(bytes.length % 4, 0);
   return new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 };
+
+test("every shipped Pyramid output is covered by the client import provenance", () => {
+  const provenance = json(folder + "import-provenance.json");
+  assert.equal(provenance.installer, "RAGNAROK_261002.exe");
+  assert.deepEqual(provenance.missing, []);
+  const files = [];
+  function collect(relative) {
+    for (const entry of readdirSync(new URL(relative, assets), { withFileTypes: true })) {
+      const path = relative + entry.name;
+      if (entry.isDirectory()) collect(path + "/");
+      else if (entry.name !== "import-provenance.json") files.push(path);
+    }
+  }
+  for (const directory of ["maps/pyramid/", "sprites/pyramid/", "sounds/pyramid/"]) collect(directory);
+  assert.deepEqual(provenance.outputs.map(output => output.file).sort(), files.sort());
+  for (const output of provenance.outputs) {
+    const bytes = read(output.file);
+    assert.equal(bytes.length, output.bytes, output.file);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), output.sha256, output.file);
+  }
+  assert.ok(provenance.sources.some(source => source.file.endsWith("/" + map.minimapSource)));
+  const effect = provenance.effects.find(effect => effect.id === "fx_pyramid_blackbubble");
+  assert.equal(effect.source, "data/sprite/이팩트/black_bubble/large/blackbubble_large");
+  for (const suffix of [".spr", ".act"]) {
+    assert.ok(provenance.sources.some(source => source.file.endsWith("/" + effect.source + suffix)));
+  }
+  const animation = json(manifest.sprites[effect.id]);
+  assert.equal(animation.actions.a0.delay, 100);
+  assert.equal(animation.actions.a0.dirs[0].length, 8);
+});
 
 test("Pyramid uses native 6F terrain, models and collision rather than sewer geometry", () => {
   assert.equal(map.source, "moc_pryd06");

@@ -63,7 +63,7 @@ test("story, tower and replica clocks remain controlled by their own modes",()=>
 
 test("tomb rings create separate purple warning zones and use the shared hard-mode damage handler",()=>{
   const scheduled=[],zones=[],hits=[];
-  const sandbox=vm.createContext({ke:(_g,_b,zone,warning,hit)=>zones.push({zone,warning,hit}),ti:(_g,_b,damage)=>hits.push(damage),Fe(){}});
+  const sandbox=vm.createContext({ke:(_g,_b,zone,warning,hit)=>zones.push({zone,warning,hit}),ti:(_g,_b,damage)=>hits.push(damage),pyramidNativeImpact(){}});
   vm.runInContext(extract("function pyramidTombRings(","const Ql="),sandbox);
   const cast=sandbox.pyramidTombRings([140,280,420],1.2,1500,.3);
   const boss={x:50,y:80,setState(){}},game={schedule:(at,fn)=>scheduled.push({at,fn})};
@@ -78,7 +78,7 @@ test("tomb rings create separate purple warning zones and use the shared hard-mo
 test("killing or removing Osiris cancels unstarted rings",()=>{
   for(const state of ["dead","removed"]){
     const pending=[],zones=[];
-    const sandbox=vm.createContext({ke:()=>zones.push(true),ti(){},Fe(){}});
+    const sandbox=vm.createContext({ke:()=>zones.push(true),ti(){},pyramidNativeImpact(){}});
     vm.runInContext(extract("function pyramidTombRings(","const Ql="),sandbox);
     const boss={x:0,y:0,setState(){}},game={schedule:(_at,fn)=>pending.push(fn)};
     sandbox.pyramidTombRings([140,280,420],1.2,1500,.3)(game,boss);
@@ -87,4 +87,40 @@ test("killing or removing Osiris cancels unstarted rings",()=>{
     for(const event of pending)event();
     assert.equal(zones.length,1);
   }
+});
+
+test("Pyramid impacts use untinted client animation and honor the visual effect budget",()=>{
+  const sprites=[],effects=[];
+  const sandbox=vm.createContext({ze:(...args)=>{sprites.push(args);return {};}});
+  vm.runInContext(extract("function pyramidNativeImpact(","function pyramidTombRings("),sandbox);
+  const game={fxRoom:()=>true,addFx:effect=>effects.push(effect)};
+  sandbox.pyramidNativeImpact(game,20,40,160);
+  assert.equal(sprites[0][0],"fx_pyramid_blackbubble");
+  assert.deepEqual(sprites[0].slice(1,3),[20,40]);
+  assert.equal(sprites[0][3].scale,2);
+  assert.equal(sprites[0][3].tint,undefined);
+  assert.equal(sprites[0][3].add,false);
+  assert.equal(effects[0].upright,true);
+  game.fxRoom=()=>false;
+  sandbox.pyramidNativeImpact(game,20,40,160);
+  assert.equal(sprites.length,1);
+});
+
+test("Pyramid cone and chain attacks replace every procedural impact while retaining their hit zones",()=>{
+  const zones=[],native=[];
+  const sandbox=vm.createContext({Math,Ne:Math.atan2,ee:Math.cos,Q:Math.sin,Ze(){},ti(){},
+    Fe(){throw Error("custom smoke impact called");},Ra(){throw Error("custom lightning called");},
+    Fm(){throw Error("custom chain beam called");},
+    ke:(_game,_boss,zone,_warning,_hit,impact)=>{zones.push(zone);impact();}});
+  vm.runInContext(extract("function rz(","function lz("),sandbox);
+  vm.runInContext(extract("function dz(","function uz("),sandbox);
+  const game={schedule:(_time,callback)=>callback()},boss={x:0,y:0,setState(){}},
+    aim={aim:()=>({x:0,y:100}),rnd:()=>.25},impact=(...args)=>native.push(args);
+  sandbox.rz(540,42,1500,.3,impact)(game,boss,aim);
+  assert.equal(zones.filter(zone=>zone.kind==="cone").length,2);
+  assert.equal(native.length,6);
+  sandbox.dz(3,240,75,42,1300,.45,.3,impact)(game,boss,aim);
+  assert.equal(zones.filter(zone=>zone.kind==="circle").length,3);
+  assert.equal(zones.filter(zone=>zone.kind==="line").length,2);
+  assert.equal(native.length,11);
 });

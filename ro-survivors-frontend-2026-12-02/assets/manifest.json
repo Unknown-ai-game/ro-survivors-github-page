@@ -23,7 +23,6 @@
     "ghostring": "sprites/ghostring.json",
     "eddga": "sprites/eddga.json",
     "orc_hero": "sprites/orc_hero.json",
-    "osiris": "sprites/pyramid/osiris.json",
     "baphomet": "sprites/baphomet.json",
     "pupa": "sprites/pupa.json",
     "picky": "sprites/picky.json",
@@ -256,7 +255,9 @@
     "ancient_mummy": "sprites/pyramid/ancient_mummy.json",
     "isis": "sprites/pyramid/isis.json",
     "matyr": "sprites/pyramid/matyr.json",
-    "mimic": "sprites/pyramid/mimic.json"
+    "mimic": "sprites/pyramid/mimic.json",
+    "osiris": "sprites/pyramid/osiris.json",
+    "fx_pyramid_blackbubble": "sprites/pyramid/fx_pyramid_blackbubble.json"
   },
   "icons": {
     "job_knight": "icons/job_knight.png",
@@ -2161,7 +2162,8 @@
     "pyramid_osiris_attack1": "sounds/pyramid/pyramid_osiris_attack1.wav",
     "pyramid_osiris_attack2": "sounds/pyramid/pyramid_osiris_attack2.wav",
     "pyramid_osiris_damage": "sounds/pyramid/pyramid_osiris_damage.wav",
-    "pyramid_osiris_die": "sounds/pyramid/pyramid_osiris_die.wav"
+    "pyramid_osiris_die": "sounds/pyramid/pyramid_osiris_die.wav",
+    "pyramid_tarou_stand": "sounds/pyramid/pyramid_tarou_stand.wav"
   },
   "bgm": {
     "field": "bgm/field.mp3",

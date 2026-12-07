@@ -77,6 +77,10 @@ python3 scripts/update-precache.py
 
 來源目錄沿用解包後的 `grf-content/data0`、`grf-content/data`、`event-content` 結構。`assets/maps/pyramid/import-provenance.json` 記錄原始檔案與 SHA-256；腳本在暫存目錄完成轉換後才取代遊戲素材。更新快取腳本會按素材內容更新版本，讓既有玩家取得新地圖。
 
+金字塔新增素材僅使用提供的 `RAGNAROK_261002.exe` 客戶端。小地圖使用 `moc_pryd06.bmp`，保留原圖並把客戶端的洋紅透明色轉成 PNG 透明；地圖不再套用額外的褐色調色與霧氣。來源紀錄同時列出每個匯出檔案的大小與 SHA-256，可核對整個金字塔素材目錄。
+
+三個強化頭目招式（墓穴迴響、暗影之翼、墓穴環陣）是本作的玩法設計，客戶端沒有同名的完整技能動畫；其裝飾特效改用原版 `black_bubble/large/blackbubble_large.spr` 與 `.act`，保留原色與動畫節奏。範圍預警與傷害判定仍由遊戲程式控制。這次來源核對限於金字塔 PR 的新增或變更，原專案既有的選關封面不在此次範圍內。
+
 ## Fork 後發布自己的網頁版
 
 用 GitHub 網頁介面就能完成。這個儲存庫已包含部署工作流程，訪客模式會直接在你的 Pages 網址運作。
