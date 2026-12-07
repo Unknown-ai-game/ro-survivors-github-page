@@ -16,6 +16,7 @@ import { verifyPyramidSkillSafety } from "./pyramid-skill-safety-browser.mjs";
 import { verifyPyramidBoundaryResources } from "./pyramid-boundary-resources-browser.mjs";
 import { verifyPyramidStatusPull } from "./pyramid-status-pull-browser.mjs";
 import { verifyPyramidPlayerContinuity } from "./pyramid-player-continuity-browser.mjs";
+import { verifyPyramidPacking } from "./pyramid-packing-browser.mjs";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const results = new URL("../test-results/", import.meta.url);
@@ -94,6 +95,10 @@ try {
     throw error;
   }
 
+  if (process.env.RO_PACKING_BASELINE) {
+    report.pyramidPacking = await verifyPyramidPacking(page, url, process.env.RO_PACKING_BASELINE);
+    console.log("Pyramid packing:", JSON.stringify(report.pyramidPacking));
+  }
   report.migration = await page.evaluate(() => {
     const t = window.__roTest, outcomes = [];
     for (const job of t.classes()) {

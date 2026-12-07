@@ -87,6 +87,18 @@ python3 scripts/update-precache.py
 
 金字塔新增素材僅使用提供的 `RAGNAROK_261002.exe` 客戶端。小地圖使用 `moc_pryd06.bmp`，保留原圖並把客戶端的洋紅透明色轉成 PNG 透明；地圖不再套用額外的褐色調色與霧氣。來源紀錄同時列出每個匯出檔案的大小與 SHA-256，可核對整個金字塔素材目錄。
 
+匯出工具會共用相同與水平鏡像的幀、緊密排列圖集，保留各幀的定位點、八方向順序與動畫節奏。PNG 只在能完整保存所有 RGBA 色彩與透明度、且檔案較小時使用精確調色盤，色彩超過 256 種不會減色。與既有音效逐位元組相同的內容直接共用原網址；`import-provenance.json` 的 `sharedOutputs` 記錄共用檔案的來源雜湊。
+
+要驗證打包優化，先保留重建前的素材目錄（包含 `manifest.json` 與金字塔各子目錄），再於已安裝 Pillow、numpy 的 Python 環境執行：
+
+```sh
+python3 -m unittest discover -s tests -p asset_packing_test.py
+python3 scripts/check-pyramid-packing.py --before /path/to/baseline-assets
+RO_PACKING_BASELINE=/path/to/baseline-assets npm run test:browser
+```
+
+檢查涵蓋所有動畫幀、定位點、時序、聲音位元組、地圖貼圖及幾何資料；瀏覽器另外使用實際 Pixi 載入器與渲染器核對鏡像 UV 的逐幀輸出。
+
 三個強化頭目招式（墓穴迴響、暗影之翼、墓穴環陣）是本作的玩法設計，客戶端沒有同名的完整技能動畫；其裝飾特效改用原版 `black_bubble/large/blackbubble_large.spr` 與 `.act`，保留原色與動畫節奏。範圍預警與傷害判定仍由遊戲程式控制。這次來源核對限於金字塔 PR 的新增或變更，原專案既有的選關封面不在此次範圍內。
 
 ## Fork 後發布自己的網頁版

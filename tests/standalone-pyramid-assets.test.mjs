@@ -31,10 +31,18 @@ test("every shipped Pyramid output is covered by the client import provenance", 
   }
   for (const directory of ["maps/pyramid/", "sprites/pyramid/", "sounds/pyramid/"]) collect(directory);
   assert.deepEqual(provenance.outputs.map(output => output.file).sort(), files.sort());
-  for (const output of provenance.outputs) {
+  for (const output of [...provenance.outputs, ...provenance.sharedOutputs]) {
     const bytes = read(output.file);
     assert.equal(bytes.length, output.bytes, output.file);
     assert.equal(createHash("sha256").update(bytes).digest("hex"), output.sha256, output.file);
+  }
+  const sharedFiles = [...new Set(Object.entries(manifest.sounds)
+    .filter(([id, path]) => id.startsWith("pyramid_") && !path.startsWith("sounds/pyramid/"))
+    .map(([, path]) => path))].sort();
+  assert.deepEqual(provenance.sharedOutputs.map(output => output.file).sort(), sharedFiles);
+  assert.ok(sharedFiles.length > 0, "byte-identical sounds must reuse existing URLs");
+  for (const output of provenance.sharedOutputs) {
+    assert.ok(provenance.sources.some(source => source.sha256 === output.sha256), output.file);
   }
   assert.ok(provenance.sources.some(source => source.file.endsWith("/" + map.minimapSource)));
   const effect = provenance.effects.find(effect => effect.id === "fx_pyramid_blackbubble");
@@ -45,6 +53,22 @@ test("every shipped Pyramid output is covered by the client import provenance", 
   const animation = json(manifest.sprites[effect.id]);
   assert.equal(animation.actions.a0.delay, 100);
   assert.equal(animation.actions.a0.dirs[0].length, 8);
+});
+
+test("Pyramid sheets share mirrored pixels through the existing frame format", () => {
+  const provenance = json(folder + "import-provenance.json");
+  for (const monster of provenance.monsters) {
+    const sheet = json(manifest.sprites[monster.id]);
+    const packed = new Set(sheet.frames.map(frame => frame.slice(0, 4).join(",")));
+    assert.equal(packed.size, monster.packedFrames);
+    assert.ok(packed.size < sheet.frames.length, monster.id);
+    assert.equal(sheet.frames.filter(frame => frame[7] === 1).length, monster.mirroredFrames);
+    assert.ok(monster.mirroredFrames > 0, monster.id);
+    for (const frame of sheet.frames) {
+      assert.ok(frame.length === 6 || frame.length === 8);
+      if (frame.length === 8) assert.deepEqual(frame.slice(6), [1, 1]);
+    }
+  }
 });
 
 test("Pyramid uses native 6F terrain, models and collision rather than sewer geometry", () => {
