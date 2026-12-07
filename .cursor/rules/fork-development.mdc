@@ -14,7 +14,7 @@ alwaysApply: true
 - 從最新 upstream/main 建立 codex/功能名稱 短分支，一支 PR 只承擔一個目的。
 - 可將功能分支整合進 dev 驗收；修正回到原功能分支，送上游 PR 前核對完整提交與差異。
 - 不把整個 dev 或含其他實驗的 fork main 直接送上游。依賴尚未合併功能時，明確標示依賴或使用堆疊 PR。
-- 正常玩法規則適用 dev。作弊工具只放 tests/ 回應注入或獨立實驗分支，不以 isStandaloneGame() 自動啟用。
+- 正常入口維持原本玩法。使用者另明確授權下游 Pages 的 /qa/ 入口：QA 原始碼放 qa-pages/ 與 tests/，只在 irons163/dev 部署時產生，開關預設關閉，存檔與載入控制獨立；不改正常遊戲目錄、不以 isStandaloneGame() 自動啟用，也不把 QA 檔案或專用部署設定送上游。npm run qa 仍可在本機回應注入。
 - 保留本地未提交檔案及其他工作樹；切換舊 main checkout 前先檢查，不使用 reset --hard 丟棄工作。
 - 同步與部署分開：Auto Sync 不自動更新 dev，不部署 main／published。dev 上游整合需明確檢查衝突。
 - 發布前說明目標 repo、分支、登入身分、網址與提交；不得把 fork 測試站描述為上游正式站。
