@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "qa": "node tests/qa-play.mjs --lock-hp --speed 5",
+    "qa:normal": "node tests/qa-play.mjs",
+    "test:qa": "node --test tests/qa-isolation.test.mjs tests/qa-tools.test.mjs && node tests/qa-browser.mjs",
+    "test:qa:pages": "node --test tests/qa-pages.test.mjs tests/qa-request-cache.test.mjs && node tests/qa-pages-browser.mjs",
     "check:light": "python3 scripts/check-deployment.py",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/standalone-browser.mjs",
