@@ -101,7 +101,7 @@ self.addEventListener("message", event => {
   if (event.data?.type !== "qa-warm-entry" || !event.source?.url?.startsWith(scope.href)) return;
   if (coolingUntil > Date.now()) event.source.postMessage({ type: "qa-rate-limited", retryAt: coolingUntil });
   event.waitUntil((async () => {
-    const request = new Request(scope.href, { cache: "force-cache" });
+    const request = new Request(scope.href, { cache: "no-cache" });
     if (await read(shellName, request)) return;
     const response = await network(request);
     if (response.status === 200) await (await caches.open(shellName)).put(request, response);
