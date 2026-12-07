@@ -14,8 +14,9 @@ export async function loadStandaloneReleaseNotes() {
     if (typeof release.version !== "string" || !Array.isArray(release.changes)) return "";
     const changes = release.changes.filter(change => typeof change === "string" && change.trim());
     if (!changes.length) return "";
-    const date = typeof release.date === "string" ? ` — ${release.date}` : "";
-    notes = `## 單機版 ${release.version}${date}\n\n以下更新適用本網頁的單機角色與南門聊天室。\n\n### 更新內容\n\n${changes.map(change => `- ${change}`).join("\n")}\n\n`;
+    const date = typeof release.date === "string" ? release.date.trim() : "";
+    const title = date ? `${date} — ${release.version}` : release.version;
+    notes = `## ${title}\n\n### 更新內容\n\n${changes.map(change => `- ${change}`).join("\n")}\n\n`;
     return notes;
   } catch {
     // A missing or invalid announcement must not prevent opening the game

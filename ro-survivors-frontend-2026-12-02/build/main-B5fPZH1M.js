@@ -5570,7 +5570,9 @@ iPhone 與隊伍遊戲的修補。
   let selected = 0;
   const render = index => {
     const original = Be.lang === "es" ? g3 : Be.lang === "zh-TW" ? pV : hV;
-    const releases = b3((isStandaloneGame() ? standaloneReleaseNotes() : "") + original);
+    const custom = isStandaloneGame() ? b3(standaloneReleaseNotes()) : [];
+    for (const release of custom) release.tab = release.title;
+    const releases = [...custom, ...b3(original)];
     selected = Math.min(index, Math.max(0, releases.length - 1));
     tabs.innerHTML = releases.map((release, i) => `<button role="tab" class="${i === selected ? "active" : ""}" data-i="${i}">${Vf(release.tab)}</button>`).join("");
     tabs.classList.toggle("hidden", !releases.length);
