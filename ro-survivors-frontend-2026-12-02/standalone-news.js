@@ -1,9 +1,45 @@
 // Keep the standalone announcement in release.json; the native news parser
 // renders it alongside the bundled original release history.
 let notes = "";
+let latestRelease = null;
 
 export function standaloneReleaseNotes() {
   return notes;
+}
+
+export function standaloneLatestRelease() {
+  return latestRelease;
+}
+
+export function renderSplashRelease(release, root = globalThis.document?.getElementById("sp-today")) {
+  if (!root) return;
+  const status = root.querySelector("[data-sp-today-status]");
+  const list = root.querySelector("[data-sp-today-list]");
+  const metadata = root.querySelector("[data-sp-today-meta]");
+  if (!status || !list || !metadata) return;
+  root.setAttribute("aria-busy", "false");
+  list.replaceChildren();
+  status.hidden = !!release;
+  list.hidden = !release;
+  metadata.hidden = !release;
+  if (!release) {
+    status.textContent = "今日更新暫時無法顯示，請稍後重新整理。";
+    return;
+  }
+  metadata.textContent = release.date ? `${release.version} — ${release.date}` : release.version;
+  const document = root.ownerDocument;
+  for (const change of release.changes) {
+    const item = document.createElement("li");
+    const text = change.replace(/^\[[^\]]+\]\s*/, "")
+      .replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1");
+    const colon = text.indexOf("：");
+    if (colon > 0) {
+      const topic = document.createElement("strong");
+      topic.textContent = text.slice(0, colon + 1);
+      item.append(topic, document.createTextNode(text.slice(colon + 1)));
+    } else item.textContent = text;
+    list.append(item);
+  }
 }
 
 function releaseBlock(release) {
@@ -23,6 +59,11 @@ export async function loadStandaloneReleaseNotes() {
     const release = await response.json();
     const current = releaseBlock(release);
     if (!current) return "";
+    latestRelease = {
+      version: release.version.trim(),
+      date: typeof release.date === "string" ? release.date.trim() : "",
+      changes: release.changes.filter(change => typeof change === "string" && change.trim()),
+    };
     // Keep prior custom releases as separate native tabs. Older release.json
     // files without history remain supported; invalid/duplicate archives skip.
     const seen = new Set([release.version]);

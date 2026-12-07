@@ -1,4 +1,4 @@
-import { loadStandaloneReleaseNotes, standaloneReleaseNotes } from "../standalone-news.js";
+import { loadStandaloneReleaseNotes, standaloneReleaseNotes, standaloneLatestRelease, renderSplashRelease } from "../standalone-news.js";
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { canPyramidMeleeHit, canPyramidStep, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance } from "../standalone-pyramid.js";
 import { capturePyramidCombat, restorePyramidCombat, capturePyramidModifiers, restorePyramidModifiers } from "../standalone-stage-state.js";
@@ -5568,6 +5568,15 @@ iPhone 與隊伍遊戲的修補。
   const element = id => document.getElementById(id);
   const button = element("news-btn"), popup = element("news-popup");
   const tabs = element("news-tabs"), body = element("news-body");
+  const preview = element("sp-today"), more = element("sp-today-more");
+  if (preview) {
+    preview.hidden = !isStandaloneGame();
+    preview.addEventListener("click", event => event.stopPropagation());
+    preview.addEventListener("keydown", event => {
+      if ([" ", "Enter", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"].includes(event.key)) event.stopPropagation();
+    });
+  }
+  if (more) more.onclick = event => { event.stopPropagation(); button.click(); };
   let selected = 0;
   const render = index => {
     const original = Be.lang === "es" ? g3 : Be.lang === "zh-TW" ? pV : hV;
@@ -5609,6 +5618,7 @@ iPhone 與隊伍遊戲的修補。
   popup.addEventListener("click", event => { if (event.target === popup) close(); });
   Qc(() => { if (!popup.classList.contains("hidden")) render(selected); });
   if (isStandaloneGame()) loadStandaloneReleaseNotes().then(notes => {
+    renderSplashRelease(notes ? standaloneLatestRelease() : null, preview);
     if (!notes) return;
     if (popup.classList.contains("hidden")) button.classList.toggle("fresh", !yV());
     else { render(0); markSeen(); }

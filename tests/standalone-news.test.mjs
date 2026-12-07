@@ -15,19 +15,20 @@ async function load(metadata, { ok = true, offline = false } = {}) {
   };
   try {
     const result = await module.loadStandaloneReleaseNotes();
-    return { result, stored: module.standaloneReleaseNotes() };
+    return { result, stored: module.standaloneReleaseNotes(), latest: module.standaloneLatestRelease() };
   } finally {
     globalThis.fetch = originalFetch;
   }
 }
 
 test("a new release preserves the previous version as a separate, older news entry", async () => {
-  const { result, stored } = await load(current);
+  const { result, stored, latest } = await load(current);
   assert.equal(stored, result);
   assert.ok(result.startsWith("## 1.2.0 — 2026 年 12 月 7 日\n"));
   assert.ok(result.includes("## 1.1.0 — 2026 年 12 月 6 日\n"));
   assert.ok(result.indexOf("夢羅克金字塔") < result.indexOf("南門多人聊天室"));
   assert.equal((result.match(/^## /gm) ?? []).length, 2);
+  assert.deepEqual(latest, { version: current.version, date: current.date, changes: current.changes });
 });
 
 test("existing release files without an archive still render their player notes", async () => {
@@ -52,8 +53,9 @@ test("missing, offline or invalid current notes leave the native original histor
     [current, { ok: false }], [current, { offline: true }],
     [null, {}], [{ ...current, changes: [] }, {}],
   ]) {
-    const { result, stored } = await load(metadata, options);
+    const { result, stored, latest } = await load(metadata, options);
     assert.equal(result, "");
     assert.equal(stored, "");
+    assert.equal(latest, null);
   }
 });
