@@ -15,7 +15,7 @@ export async function loadStandaloneReleaseNotes() {
     const changes = release.changes.filter(change => typeof change === "string" && change.trim());
     if (!changes.length) return "";
     const date = typeof release.date === "string" ? release.date.trim() : "";
-    const title = date ? `${date} — ${release.version}` : release.version;
+    const title = date ? `${release.version} — ${date}` : release.version;
     notes = `## ${title}\n\n### 更新內容\n\n${changes.map(change => `- ${change}`).join("\n")}\n\n`;
     return notes;
   } catch {
