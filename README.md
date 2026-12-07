@@ -12,6 +12,8 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 從上游 `main` 開短功能分支，整合到 `dev` 試玩；送上游時由原功能分支開 PR，只帶本次功能。金字塔等既有開發成果已保留，其他未合併分支仍獨立存在。測試作弊放在測試注入或實驗分支，不成為正常單機預設行為。
 
+此 fork 預設開啟 `dev`；建立準備送上游的功能分支時，請明確使用最新 `upstream/main` 或已同步的 `origin/main` 為起點。`main` 設有禁止強推及刪除的保護，日常仍只由 Auto Sync 快轉更新。
+
 Auto Sync 在此 fork 只快轉同步 `main`，不動 `dev` 或測試站。`dev` 推送遊戲更新後會執行檢查及發布；若只改文件或 CI，且遊戲內容與上次相同，就不重新發布。詳細設定見[開發用 fork 說明](docs/ci-publication.md#開發用-forkmain-同步dev-驗收)。
 
 ## 遊玩方式
