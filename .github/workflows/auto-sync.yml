@@ -36,12 +36,21 @@ jobs:
           node-version: '24'
       - name: Fast-forward from the published upstream release
         id: sync
+        if: vars.RO_FORK_DEVELOPMENT != 'true'
         run: node scripts/sync-published.mjs
+      - name: Fast-forward development fork main from upstream main
+        if: >-
+          vars.RO_FORK_DEVELOPMENT == 'true' &&
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          RO_FORK_DEVELOPMENT: ${{ vars.RO_FORK_DEVELOPMENT }}
+        run: node scripts/sync-fork-main.mjs
       - name: Run the existing Pages deployment
         if: >-
-          steps.sync.outputs.updated == 'true' ||
-          (github.event_name == 'workflow_dispatch' &&
-           github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+          vars.RO_FORK_DEVELOPMENT != 'true' &&
+          (steps.sync.outputs.updated == 'true' ||
+           (github.event_name == 'workflow_dispatch' &&
+            github.ref == format('refs/heads/{0}', github.event.repository.default_branch)))
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$SYNC_BRANCH"
