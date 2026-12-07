@@ -1,5 +1,6 @@
 // Pyramid checkpoints retain persistent combat state. Pending visual effects
 // are discarded on load, while their remaining cast lock is kept for safety.
+import { capturePyramidEffects, restorePyramidEffects } from "./standalone-pyramid-status.js";
 const active = enemy => enemy && !enemy.dead && !enemy.removed;
 const amount = (value, maximum = 300) => Number.isFinite(value) && value > 0 ? Math.min(maximum, value) : 0;
 const left = (until, now, maximum) => amount(until - now, maximum);
@@ -8,8 +9,10 @@ const inPyramid = game => game.stageId === "pyramid";
 export function capturePyramidCombat(game, enemy, adapters = {}) {
   if (!inPyramid(game)) return;
   const brain = game.bossBrains.get(enemy);
+  const effects = capturePyramidEffects(game, enemy);
   return {
     v: 1,
+    ...(effects ? { effects } : {}),
     ...(brain ? { gcd: amount(brain.gcd, 30), cooldowns: brain.skills.map((skill, index) =>
       ({ skill: skill.name, remaining: amount(brain.ready[index]) })) } : {}),
     busy: left(enemy.busyUntil, game.time, 30),
@@ -21,6 +24,7 @@ export function capturePyramidCombat(game, enemy, adapters = {}) {
 // Called once for each newly constructed boss or modifier enemy.
 export function restorePyramidCombat(game, enemy, saved, adapters = {}) {
   if (!inPyramid(game) || saved?.v !== 1) return;
+  restorePyramidEffects(game, enemy, saved.effects);
   const brain = game.bossBrains.get(enemy);
   if (brain) {
     if (Number.isFinite(saved.gcd) && saved.gcd >= 0) brain.gcd = amount(saved.gcd, 30);

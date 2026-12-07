@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { restorePyramidCombat } from "../ro-survivors-frontend-2026-12-02/standalone-stage-state.js";
+import { PYRAMID_MONSTERS, PYRAMID_WAVES } from "../ro-survivors-frontend-2026-12-02/standalone-pyramid.js";
 
 const root = new URL("../ro-survivors-frontend-2026-12-02/", import.meta.url);
 const main = readFileSync(new URL("build/main-B5fPZH1M.js", root), "utf8");
@@ -20,7 +21,7 @@ function fixture({ stage = "pyramid", mobDmg = 1, t3Boss = false } = {}) {
   const definitions = {};
   const context = {
     Q: def => { definitions[def.id] = def; }, Xe: definitions,
-    pyO: [],
+    pyO: PYRAMID_WAVES,
     tb: 120, fr: 1e12, rM: 0, lM: 1, H: { music() {} }, d: text => text,
     qj: () => ({ hp: 1, damage: 1, gems: 1 }),
     restorePyramidCombat, pyramidStateAdapters: {},
@@ -32,6 +33,7 @@ function fixture({ stage = "pyramid", mobDmg = 1, t3Boss = false } = {}) {
     },
   };
   vm.createContext(context);
+  for (const definition of PYRAMID_MONSTERS) context.Q(definition);
   for (const id of ["ghostring", "deviling", "osiris", "zombie", "skeleton", "familiar", "orc_skeleton", "drainliar", "skel_soldier", "whisper", "skel_archer", "baby_desert_wolf"]) {
     vm.runInContext(extract(data, `Q({id:"${id}"`, ");") + ");", context);
   }
@@ -178,7 +180,7 @@ test("pyramid enemies use the stage's level range without mutating shared monste
   Object.assign(f.game, { nextEliteAt: Infinity });
   Object.assign(f.game.script, { ramp: undefined, climb: undefined, hpClimb: undefined, mobCurve: undefined });
   const definitions = f.definitions;
-  for (const id of ["zombie", "skeleton", "familiar", "orc_skeleton", "drainliar", "skel_soldier", "whisper", "skel_archer", "baby_desert_wolf"]) {
+  for (const id of new Set(PYRAMID_WAVES.flatMap(wave => wave.pool))) {
     const original = { ...definitions[id] };
     const enemy = f.spawn(id);
     assert.equal(enemy.def.level, 41, id);

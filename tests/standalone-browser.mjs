@@ -10,6 +10,12 @@ import { verifyPyramid } from "./pyramid-browser.mjs";
 import { verifyPyramidGameplay } from "./pyramid-gameplay-browser.mjs";
 import { verifyPyramidEdges } from "./pyramid-edge-browser.mjs";
 import { verifyPyramidModifiers } from "./pyramid-modifier-browser.mjs";
+import { verifyPyramidAssets } from "./pyramid-assets-browser.mjs";
+import { verifyPyramidNativeCombat } from "./pyramid-native-combat-browser.mjs";
+import { verifyPyramidSkillSafety } from "./pyramid-skill-safety-browser.mjs";
+import { verifyPyramidBoundaryResources } from "./pyramid-boundary-resources-browser.mjs";
+import { verifyPyramidStatusPull } from "./pyramid-status-pull-browser.mjs";
+import { verifyPyramidPlayerContinuity } from "./pyramid-player-continuity-browser.mjs";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const results = new URL("../test-results/", import.meta.url);
@@ -30,7 +36,7 @@ const url = await new Promise((resolve, reject) => {
 // Instrument only the response in an isolated browser context. These helpers
 // are never written into the shipped game or the user's browser profile.
 const hook = `
-window.__roTest={
+window.__roTest={camera:ut,movementScale:pm,skillDeityMinimum:Hu.level,
  OI,II,BI,Aw,vg,yg,st,io,Yo,Pt,js,za,Wt,Ae,Zt,It,we,Gr,na,f_,PB,qB,QU,A3,
  Rw,ao,ob,Rk,ub,Lh,ig,kn,X5,Ta,Cn,Qs,ox,I1,e3,sC,MI,Bc,ww,D5,b9,g9,$h,ug,Rc,Lv,
  achievements:aC,saveAchievements:ad,closeStylist:t3,
@@ -47,7 +53,7 @@ window.__roTest={
  },
  classes:()=>za.map(j=>({id:j.id,base:j.base,skills:[...new Set(Object.values(It).filter(t=>t.job===j.id&&t.learn).map(t=>t.learn))]})),
  extended:()=>Wt.filter(j=>j.tier==='extended').map(j=>({id:j.id,skills:Object.values(we).filter(s=>s.job===j.id&&s.create).map(s=>s.id)})),
- stage:id=>pt[id],classDef:_e,We,Ym,Xe,eb,translate:d,getSpecialHitUntil:enemy=>B2.get(enemy)??0,
+ stage:id=>pt[id],classDef:_e,We,Ym,Xe,eb,gearDrops:qi,translate:d,getSpecialHitUntil:enemy=>B2.get(enemy)??0,
  setMode(fn){const previous=isStandaloneGame;isStandaloneGame=fn;return previous;}
 };`;
 
@@ -70,8 +76,11 @@ try {
   // randomness or writing any test controls into the shipped bundle.
   const gearRoll="ge()<ry(gear.id,gear.rate,f)*i";
   assert.equal(main.split(gearRoll).length-1,1);
+  const pullRoll="const i=ge()*Math.PI*2,r=ge()*s*.18;";
+  assert.equal(main.split(pullRoll).length-1,1);
   const instrumented=main.replace(petRoll,"(window.__roPetDropRoll??ge())<un(!!e.def.boss)*c")
-    .replace(gearRoll,"(window.__roGearDropRoll??ge())<ry(gear.id,gear.rate,f)*i");
+    .replace(gearRoll,"(window.__roGearDropRoll??ge())<ry(gear.id,gear.rate,f)*i")
+    .replace(pullRoll,"const i=(window.__roPullRoll??ge())*Math.PI*2,r=(window.__roPullRoll??ge())*s*.18;");
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: instrumented + hook }));
   const ready = async () => {
     await page.waitForFunction(() => window.__roTest && !document.querySelector("#sp-play").disabled, undefined, { timeout: 120000 });
@@ -337,6 +346,12 @@ try {
     return outcomes;
   });
 
+  report.pyramidPlayerContinuity=await verifyPyramidPlayerContinuity(page);
+  report.pyramidStatusPull=await verifyPyramidStatusPull(page);
+  report.pyramidBoundaryResources=await verifyPyramidBoundaryResources(page);
+  report.pyramidSkillSafety=await verifyPyramidSkillSafety(page);
+  report.pyramidNativeCombat=await verifyPyramidNativeCombat(page);
+  report.pyramidAssets=await verifyPyramidAssets(page);
   report.pyramidModifiers=await verifyPyramidModifiers(page);
   report.pyramidEdges=await verifyPyramidEdges(page);
   await page.screenshot({path:fileURLToPath(new URL('pyramid-hard-mode.png',results))});
