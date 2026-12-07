@@ -87,6 +87,9 @@ jobs:
         run: node scripts/ci-policy.mjs
       - name: Verify CI routing rules
         run: node --test tests/ci-policy.test.mjs tests/game-content.test.mjs tests/release-channel.test.mjs tests/fork-development.test.mjs
+      - name: Verify downstream QA stays outside the published game
+        if: github.repository == 'irons163/ro-survivors-github-page'
+        run: node --test tests/qa-isolation.test.mjs
       - name: Run lightweight deployment checks
         run: python3 scripts/check-deployment.py
       # Step-level skipping keeps Validate successful on docs-only PRs and forks;
