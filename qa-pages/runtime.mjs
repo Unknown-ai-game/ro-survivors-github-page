@@ -7,10 +7,15 @@ export async function prepareQaPages({ source, worker }) {
     throw new Error("QA 入口僅供下游 irons163 測試站使用");
   }
 
-  // A more specific worker owns only /qa/. It never caches or rewrites responses,
-  // unregisters the normal worker, or deletes normal offline caches.
+  // A more specific worker owns only /qa/. Its versioned QA caches never write
+  // or delete normal caches, and its request queue pauses on HTTP 429.
   const sw = navigator.serviceWorker;
   if (!sw) throw new Error("此瀏覽器無法隔離 QA 載入，請使用支援 HTTPS 的一般瀏覽器重試");
+  sw.addEventListener("message", event => {
+    if (event.data?.type !== "qa-rate-limited" || !Number.isFinite(event.data.retryAt)) return;
+    window.__RO_QA_RATE_UNTIL__ = event.data.retryAt;
+    window.dispatchEvent(new CustomEvent("ro-qa-rate-limited", { detail: event.data.retryAt }));
+  });
   await sw.register(worker, { scope: qaRoot.href, updateViaCache: "none" });
   if (sw.controller?.scriptURL !== worker) {
     await new Promise((resolve, reject) => {
@@ -24,6 +29,7 @@ export async function prepareQaPages({ source, worker }) {
       done();
     });
   }
+  sw.controller.postMessage({ type: "qa-warm-entry" });
 
   const prefix = `qa:ro-survivors:v1:${qaRoot.pathname}:`;
   let resetting = false;
