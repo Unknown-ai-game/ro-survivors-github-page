@@ -24,6 +24,9 @@ runs:
     - name: Run standalone browser tests
       shell: bash
       run: npm run test:browser
+    - name: Run standalone preset browser tests
+      shell: bash
+      run: npm run test:presets
     - name: Run tower browser tests
       shell: bash
       run: npm run test:tower
