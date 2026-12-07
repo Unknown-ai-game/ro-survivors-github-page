@@ -55,6 +55,9 @@ try {
   await page.evaluate(() => window.__battleTest.start());
   const control = key => page.locator(`[data-battle-control="${key}"]`);
   assert.equal(await control("speed").count(), 1);
+  assert.equal(await page.locator("#battle-controls > button").getAttribute("data-battle-control"), "speed");
+  assert.equal(await page.locator("#battle-auto-title").textContent(), "自動");
+  assert.deepEqual(await page.locator(".battle-auto-controls .battle-control-label").allTextContents(), ["略過展示", "選取卡片", "選取寶箱"]);
   assert.equal(await page.evaluate(() => window.__battleTest.speed()), 1);
 
   for (const expected of [2, 3, 1]) {
@@ -68,6 +71,8 @@ try {
   await control("speed").focus();
   await page.keyboard.press("Enter");
   assert.equal(await page.evaluate(() => window.__battleTest.speed()), 2);
+  assert.equal(await page.locator("#speed-btn").isVisible(), false, "Keep a single speed indicator");
+  assert.equal(await control("speed").getAttribute("aria-label"), "速度 2×");
 
   await control("autoPick").click();
   await control("autoChest").click();
@@ -108,6 +113,8 @@ try {
   await page.locator("#picker").waitFor({state:"hidden"});
 
   await control("compact").click();
+  assert.match(await control("compact").getAttribute("aria-label"), /^略過展示/);
+  assert.match(await control("compact").getAttribute("title"), /^略過掉落展示/);
   const drops = await page.evaluate(() => {
     const t=window.__battleTest,w=t.world(),before=w.runCards.length;
     w.collect({kind:"card",ref:4003,quality:2});
@@ -139,16 +146,20 @@ try {
     if(!document.querySelector("#battle-controls").hidden)throw Error("Controls remained after exit");
   });
   await page.evaluate(() => window.__battleTest.start());
-  for (const [name,width,height] of [["desktop",1280,900],["tablet",768,1024],["mobile",390,844],["small-mobile",320,568],["short-mobile",320,480],["landscape",844,390],["small-landscape",568,320]]) {
-    if(name === "mobile") {
-      const touch = await browser.newContext({viewport:{width,height},locale:"zh-TW",hasTouch:true,isMobile:true,serviceWorkers:"block"});
-      page = await touch.newPage();
+  await control("autoPick").click();
+  await control("speed").click();
+  for (const [name,width,height] of [["desktop",1280,900],["large-desktop",3840,2160],["retina-desktop",1920,1000],["tablet",768,1024],["mobile",390,844],["small-mobile",320,568],["short-mobile",320,480],["landscape",844,390],["small-landscape",568,320]]) {
+    if(name === "mobile" || name === "retina-desktop") {
+      const touch = name === "mobile";
+      const layoutContext = await browser.newContext({viewport:{width,height},locale:"zh-TW",hasTouch:touch,isMobile:touch,deviceScaleFactor:touch?1:2,serviceWorkers:"block"});
+      page = await layoutContext.newPage();
       page.on("pageerror",error=>errors.push(error.message));
       await page.route("**/build/main-B5fPZH1M.js",route=>route.fulfill({contentType:"text/javascript",body:main+hook}));
       await page.goto(url,{waitUntil:"domcontentloaded"});
       await page.waitForFunction(()=>window.__battleTest&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
       await page.evaluate(()=>window.__battleTest.start());
-      await control("speed").tap();
+      await control("speed")[touch?"tap":"click"]();
+      await control("autoPick")[touch?"tap":"click"]();
       assert.equal(await page.evaluate(()=>window.__battleTest.speed()),2);
     }
     await page.setViewportSize({width,height});
@@ -161,12 +172,30 @@ try {
         return t.width&&t.height&&r.x<t.right&&r.right>t.x&&r.y<t.bottom&&r.bottom>t.y?[selector]:[];
       });
       return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,overlaps,
+        zoom:Number(getComputedStyle(el).zoom)||1,
+        touch:matchMedia("(pointer: coarse)").matches,
+        width:r.width,height:r.height,
         heights:[...el.querySelectorAll("button")].map(b=>b.getBoundingClientRect().height)};
     });
     assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.right<=width&&bounds.bottom<=height, JSON.stringify({name,bounds}));
     assert.deepEqual(bounds.overlaps, [], JSON.stringify({name,bounds}));
-    assert.ok(bounds.heights.every(h=>h>=43.9), JSON.stringify({name,bounds}));
+    assert.ok(bounds.width/bounds.zoom<=56, JSON.stringify({name,bounds}));
+    assert.ok(bounds.width*bounds.height/(bounds.zoom*bounds.zoom)<12500, JSON.stringify({name,bounds}));
+    assert.ok(bounds.heights.every(h=>h/bounds.zoom>=(bounds.touch?43.9:31.9)), JSON.stringify({name,bounds}));
+    const selected = await control("autoPick").evaluate(button => {
+      const style=getComputedStyle(button);
+      const rgb=value=>value.match(/[\d.]+/g).slice(0,3).map(Number);
+      const luminance=value=>rgb(value).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4}).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+      const foreground=luminance(style.color),background=luminance(style.backgroundColor);
+      return {contrast:(Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05),
+        marker:getComputedStyle(button.querySelector(".battle-control-check")).display};
+    });
+    assert.ok(selected.contrast>=4.5, JSON.stringify({name,selected}));
+    assert.equal(selected.marker,"block");
     await page.screenshot({ path:fileURLToPath(new URL(`${name}.png`,artifacts)) });
+    if(name.includes("desktop")) {
+      await page.screenshot({path:fileURLToPath(new URL(`${name}-hud.png`,artifacts)),clip:{x:width-560,y:0,width:560,height:440}});
+    }
   }
   assert.deepEqual(errors, []);
   console.log("Battle controls passed: 1/2/3x simulation and keyboard, auto choices/payment, resume, compact rewards, exit, desktop/mobile/landscape layout.");
