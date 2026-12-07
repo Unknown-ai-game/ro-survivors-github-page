@@ -48,6 +48,30 @@ test("remote avatar assets and chat strings are bounded", () => {
   assert.equal(Array.from(cleanText("南".repeat(1000))).length, 160);
 });
 
+test("cosmetic hats use the renderable headgear catalog rather than the combat item list", () => {
+  const jobs = new Set(["swordsman"]);
+  const equipment = { items: new Set([1101]), headgear: new Set([5528, 19998, 400745]), cartCount: 5 };
+  for (const id of [5528, 19998, 400745]) {
+    assert.equal(equipment.items.has(id), false);
+    const look = validateLook({ job: "swordsman", gender: "f", equip: { headTop: id, weapon: 1101, cart: 0 } }, jobs, equipment);
+    assert.deepEqual(look.equip, { headTop: id, weapon: 1101, cart: 0 });
+  }
+  const bad = validateLook({ job: "swordsman", gender: "m", equip: { headTop: 99999, headMid: "../../image", cart: 5 } }, jobs, equipment);
+  assert.deepEqual(bad.equip, {});
+});
+
+test("town appearance keeps only archived pets and their supported accessory variants", () => {
+  const jobs = new Set(["swordsman"]), equipment = {
+    items: new Set([1101]), pets: new Set(["poring", "poporing", "poporing_acc"]),
+  };
+  const base = { job: "swordsman", gender: "m" };
+  for (const pet of equipment.pets) assert.equal(validateLook({ ...base, pet }, jobs, equipment).pet, pet);
+  for (const pet of [undefined, null, 123, {}, "../../remote", "https://invalid/pet", "unarchived_pet", "poring_acc"]) {
+    assert.equal(Object.hasOwn(validateLook({ ...base, pet }, jobs, equipment), "pet"), false);
+  }
+  assert.equal(Object.hasOwn(validateLook({ ...base, pet: "poring" }, jobs, new Set()), "pet"), false);
+});
+
 test("shipped town configuration contains a public browser key only", async () => {
   const config = JSON.parse(await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-config.json", import.meta.url), "utf8"));
   assert.deepEqual(Object.keys(config).sort(), ["publishableKey", "room", "supabaseUrl"]);
