@@ -17,6 +17,7 @@ from PIL import Image, ImageOps
 from PIL.PngImagePlugin import PngInfo
 
 from ro_client_assets import Client, Reader, read_actions, read_model, read_sprite, read_world
+from ro_asset_packing import pack_sprite_atlas, save_png, shared_sound_files
 
 ASSETS = Path(__file__).resolve().parents[1] / "ro-survivors-frontend-2026-12-02/assets"
 MONSTERS = ("mummy", "ancient_mummy", "isis", "matyr", "mimic", "osiris")
@@ -79,7 +80,7 @@ def build_map(client, target, name="moc_pryd06"):
         atlas.paste(im.crop((im.width-1,0,im.width,im.height)),(x+im.width,y))
         atlas.paste(im.crop((0,0,im.width,1)),(x,y-1))
         atlas.paste(im.crop((0,im.height-1,im.width,im.height)),(x,y+im.height))
-    atlas.convert("RGB").save(target/"atlas.png",optimize=True)
+    save_png(atlas.convert("RGB"),target/"atlas.png")
     light_count,lw,lh,pixel = r.unpack("4I")
     if (lw,lh,pixel) != (8,8,1):
         raise ValueError("Unsupported GND lightmap layout")
@@ -122,8 +123,8 @@ def build_map(client, target, name="moc_pryd06"):
     cells.tofile(target/"cells.bin")
     heights.tofile(target/"heights.bin")
     np.asarray(walls,dtype="<f4").tofile(target/"walls.bin")
-    Image.fromarray(shadow).save(target/"shadow.png",optimize=True)
-    Image.fromarray(light).save(target/"light.png",optimize=True)
+    save_png(Image.fromarray(shadow),target/"shadow.png")
+    save_png(Image.fromarray(light),target/"light.png")
 
     gat = Reader(client.read(f"data/{name}.gat"))
     if gat.take(4) != b"GRAT" or gat.unpack("BB") != (1,2):
@@ -138,7 +139,7 @@ def build_map(client, target, name="moc_pryd06"):
     raw["heights"][:,:,[2,3,0,1]].astype("<f4").tofile(target/"altitude.bin")
     start = min(connected,key=lambda p:(p[0]-gw*.5)**2+(p[1]-gh*.8)**2)
     minimap_source = f"data/texture/유저인터페이스/map/{name}.bmp"
-    client.image(minimap_source,transparent=True).save(target/"minimap.png",optimize=True,pnginfo=source_metadata(minimap_source))
+    save_png(client.image(minimap_source,transparent=True),target/"minimap.png",source_metadata(minimap_source))
 
     instances,fires,lighting = read_world(client.read(f"data/{name}.rsw"))
     model_files = sorted({item["file"] for item in instances})
@@ -149,7 +150,7 @@ def build_map(client, target, name="moc_pryd06"):
         for texture,values in read_model(client.read("data/model/"+file)).items():
             if texture not in texture_ids:
                 tid = texture_ids[texture] = len(texture_ids)
-                client.image("data/texture/"+texture,transparent=True).save(target/f"models/t{tid}.png",optimize=True)
+                save_png(client.image("data/texture/"+texture,transparent=True),target/f"models/t{tid}.png")
             meshes.append({"tex":texture_ids[texture],"offset":len(model_data),"count":len(values)//5})
             model_data.extend(values)
         models.append({"file":file,"meshes":meshes})
@@ -167,13 +168,13 @@ def build_map(client, target, name="moc_pryd06"):
             "discardedDisconnectedCells":discarded,"models":len(models),"instances":len(instances)}
 
 
-def build_sprite(client,name,target,manifest,source=None,effect=False):
+def build_sprite(client,name,target,manifest,source=None,effect=False,sound_files=None):
     source = source or f"data/sprite/몬스터/{name}"
     images = read_sprite(client.read(source+'.spr'))
     actions,sounds = read_actions(client.read(source+'.act'))
     directions = 1 if effect else 8
     states = ("a0",) if effect else ("idle","walk","attack","hurt","die")
-    rendered,frames,lookup,exported = [],[],{},{}
+    rendered,lookup,exported = [],{},{}
     for group,state in enumerate(states):
         dirs,events = [],{}
         for direction in range(directions):
@@ -218,31 +219,27 @@ def build_sprite(client,name,target,manifest,source=None,effect=False):
                     wav_source = 'data/wav/'+sounds[sound]
                     if wav_source.replace('\\','/').casefold() in client.files:
                         sound_id = 'pyramid_' + Path(sounds[sound].replace('\\','/')).stem
-                        sound_path = f"sounds/pyramid/{sound_id}.wav"
-                        path = target.parent.parent/sound_path
-                        path.parent.mkdir(parents=True,exist_ok=True)
-                        path.write_bytes(client.read(wav_source))
+                        data = client.read(wav_source)
+                        digest = hashlib.sha256(data).digest()
+                        sound_path = sound_files.get(digest) if sound_files is not None else None
+                        if sound_path is None:
+                            sound_path = f"sounds/pyramid/{sound_id}.wav"
+                            path = target.parent.parent/sound_path
+                            path.parent.mkdir(parents=True,exist_ok=True)
+                            path.write_bytes(data)
+                            if sound_files is not None:
+                                sound_files[digest] = sound_path
                         manifest['sounds'][sound_id] = sound_path
                         events[str(step)] = sound_id
             dirs.append(sequence)
         exported[state] = {"delay":actions[group*directions]["delay"],"dirs":dirs,"sounds":events}
-    atlas_width = 1024
-    cursor_x = cursor_y = row_h = 0
-    positions = []
-    for image,anchor in rendered:
-        if cursor_x+image.width+1 > atlas_width:
-            cursor_x,cursor_y,row_h = 0,cursor_y+row_h+1,0
-        positions.append((cursor_x,cursor_y))
-        cursor_x += image.width+1
-        row_h = max(row_h,image.height)
-    sheet = Image.new("RGBA",(atlas_width,cursor_y+row_h))
-    for (image,anchor),(x,y) in zip(rendered,positions):
-        sheet.paste(image,(x,y))
-        frames.append([x,y,*image.size,*anchor])
-    sheet.save(target/(name+'.png'),optimize=True,**({'pnginfo':source_metadata(source+'.spr / .act')} if effect else {}))
+    sheet,frames,packed = pack_sprite_atlas(rendered)
+    save_png(sheet,target/(name+'.png'),source_metadata(source+'.spr / .act'))
     dump(target/(name+'.json'),{"image":name+'.png',"frames":frames,"actions":exported})
     manifest['sprites'][name] = 'sprites/pyramid/'+name+'.json'
-    return {"id":name,"source":source,"sourceFrames":len(images),"compositedFrames":len(frames),"directions":directions,"sourceActions":len(actions)}
+    return {"id":name,"source":source,"sourceFrames":len(images),"compositedFrames":len(frames),
+            "packedFrames":packed,"mirroredFrames":sum(len(frame)>7 for frame in frames),
+            "atlasSize":list(sheet.size),"directions":directions,"sourceActions":len(actions)}
 
 
 def main():
@@ -253,15 +250,17 @@ def main():
     manifest_path = ASSETS/'manifest.json'
     manifest = json.loads(manifest_path.read_text())
     for category,folder in (('sprites','sprites/pyramid/'),('sounds','sounds/pyramid/')):
-        manifest[category] = {key:value for key,value in manifest[category].items() if not value.startswith(folder)}
+        manifest[category] = {key:value for key,value in manifest[category].items()
+                              if not value.startswith(folder) and not (category=='sounds' and key.startswith('pyramid_'))}
+    sound_files = shared_sound_files(ASSETS,manifest)
     (ASSETS.parent.parent/'test-results').mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='pyramid-import-',dir=ASSETS.parent.parent/'test-results') as temporary:
         stage = Path(temporary)
         (stage/'sprites/pyramid').mkdir(parents=True)
         report = build_map(client,stage/'maps/pyramid')
-        monsters = [build_sprite(client,name,stage/'sprites/pyramid',manifest) for name in MONSTERS]
+        monsters = [build_sprite(client,name,stage/'sprites/pyramid',manifest,sound_files=sound_files) for name in MONSTERS]
         effects = [build_sprite(client,'fx_pyramid_blackbubble',stage/'sprites/pyramid',manifest,
-                                source='data/sprite/이팩트/black_bubble/large/blackbubble_large',effect=True)]
+                                source='data/sprite/이팩트/black_bubble/large/blackbubble_large',effect=True,sound_files=sound_files)]
         for relative in ['maps/pyramid','sprites/pyramid','sounds/pyramid']:
             src,dest = stage/relative,ASSETS/relative
             if not src.exists():
@@ -279,9 +278,14 @@ def main():
                 data = path.read_bytes()
                 outputs.append({"file":path.relative_to(ASSETS).as_posix(),"bytes":len(data),
                                 "sha256":hashlib.sha256(data).hexdigest()})
+    shared = []
+    for relative in sorted({value for key,value in manifest['sounds'].items()
+                            if key.startswith('pyramid_') and not value.startswith('sounds/pyramid/')}):
+        data = (ASSETS/relative).read_bytes()
+        shared.append({"file":relative,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
     dump(ASSETS/'maps/pyramid/import-provenance.json',{
         "installer":"RAGNAROK_261002.exe","installerSHA256":"3d4202eb52b885b94b4e84b40ae5669b97d0c3649a8302f2246d0d1af0e1dc71",
         "map":report,"monsters":monsters,"effects":effects,"sources":list(client.used.values()),
-        "outputs":outputs,"missing":[],
-        "notes":"Native GND/RSW/GAT map, client minimap, SPR pixels and ACT timing. Only format conversion, ACT transforms and atlas packing; no generated artwork or custom recoloring."})
+        "outputs":outputs,"sharedOutputs":shared,"missing":[],
+        "notes":"Native GND/RSW/GAT map, client minimap, SPR pixels and ACT timing. Exact palette PNG, mirror/frame sharing and atlas packing are lossless; shared sounds are byte-identical to client sources. No generated artwork or custom recoloring."})
     print(json.dumps({"map":report,"monsters":monsters,"effects":effects},ensure_ascii=False))
