@@ -27,6 +27,7 @@ window.__qaPagesVerify={
 };`;
 const mime={".js":"text/javascript",".mjs":"text/javascript",".html":"text/html",".css":"text/css",".json":"application/json",".png":"image/png",".jpg":"image/jpeg",".webp":"image/webp",".svg":"image/svg+xml",".wasm":"application/wasm",".ogg":"audio/ogg",".mp3":"audio/mpeg"};
 let browser,server,external;
+const requests=new Map();
 try{
   await stagePages({output,repository:QA_REPOSITORY,branch:"dev",qa:true});
   assert.equal(await readFile(path.join(output,"index.html"),"utf8"),await readFile(path.join(gameRoot,"index.html"),"utf8"));
@@ -35,14 +36,25 @@ try{
   const productionGame=await readFile(path.join(output,"qa",produced.find(name=>name.startsWith("game-"))),"utf8");
   assert.match(productionGame,/__RO_QA__/);
   assert.doesNotMatch(productionGame,/__qaPagesVerify/);
-  // Append inspection seams in this disposable test artifact only. The same
-  // builder and all production initialization/worker/storage paths still run.
-  await buildQaPages({gameRoot,output:path.join(output,"qa"),repository:QA_REPOSITORY,testHook:hook});
   const prefix="/ro-survivors-github-page/";
   server=createServer(async(req,res)=>{
     try{
-      let pathname=decodeURIComponent(new URL(req.url,"http://local").pathname);
+      const parsed=new URL(req.url,"http://local");
+      let pathname=decodeURIComponent(parsed.pathname);
       if(!pathname.startsWith(prefix)){res.writeHead(404).end();return;}
+      requests.set(pathname,(requests.get(pathname)??0)+1);
+      if(pathname===prefix+"qa/worker-upgrade.html"){
+        res.writeHead(200,{"Content-Type":"text/html"}).end("<!doctype html><title>Legacy QA worker fixture</title>");return;
+      }
+      if(pathname===prefix+"qa/network-only-sw.js"&&!parsed.searchParams.has("v")){
+        res.writeHead(200,{"Content-Type":"text/javascript"}).end("self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));");return;
+      }
+      if(pathname===prefix+"assets/__qa_limit__"){
+        res.writeHead(429,{"Retry-After":"60"}).end("rate limited fixture");return;
+      }
+      if(pathname.startsWith(prefix+"assets/__qa_probe__")){
+        res.writeHead(200,{"Content-Type":"application/json"}).end('{"cached":true}');return;
+      }
       const file=path.resolve(output,pathname.slice(prefix.length));
       if(file!==output&&!file.startsWith(output+path.sep)){res.writeHead(403).end();return;}
       const info=await stat(file);
@@ -60,6 +72,63 @@ try{
   const url=`http://127.0.0.1:${server.address().port}${prefix}`;
   const chrome=process.env.CHROME_PATH??"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
   browser=await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,args:["--enable-unsafe-swiftshader"]});
+  // Test the real production artifact first, without app inspection hooks. An
+  // enabled retry button alone does not prove that the game actually loaded.
+  const production=await browser.newContext({viewport:{width:1280,height:900}});
+  try{
+    const page=await production.newPage();
+    const bootErrors=[];
+    page.on("pageerror",error=>bootErrors.push(error.message));
+    page.on("console",message=>{if(message.type()==="error")bootErrors.push(message.text().slice(0,1200));});
+    await page.goto(new URL("qa/worker-upgrade.html",url).href);
+    await page.evaluate(async()=>{await navigator.serviceWorker.register("network-only-sw.js",{scope:"./"});});
+    await page.waitForFunction(()=>navigator.serviceWorker.controller?.scriptURL.endsWith("/qa/network-only-sw.js"));
+    await page.goto(new URL("qa/",url).href,{waitUntil:"domcontentloaded"});
+    try{await page.waitForFunction(()=>window.__RO_QA__?.attached&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});}
+    catch(error){console.error('Production boot failed',JSON.stringify({requestCount:[...requests.values()].reduce((a,b)=>a+b,0),lastRequests:[...requests].slice(-12),errors:bootErrors,body:(await page.locator('body').innerText()).slice(-1600)}));throw error;}
+    assert.ok(await page.evaluate(()=>new URL(navigator.serviceWorker.controller.scriptURL).searchParams.has("v")),"old QA worker must be upgraded before loading assets");
+    await page.locator("#sp-play").click();
+    await page.locator("#charselect").waitFor({state:"visible",timeout:30000});
+    const assets=()=>[...requests].filter(([key])=>key.startsWith(prefix+"assets/")).reduce((sum,[,count])=>sum+count,0);
+    const coldAssets=assets();
+    const probe=new URL("assets/__qa_probe__cached",url).href;
+    await page.evaluate(async target=>{await Promise.all(Array.from({length:20},()=>fetch(target).then(r=>r.json())));},probe);
+    assert.equal(requests.get(prefix+"assets/__qa_probe__cached"),1,"duplicate misses must share one network request");
+    await page.evaluate(target=>fetch(target),probe);
+    assert.equal(requests.get(prefix+"assets/__qa_probe__cached"),1,"cached assets must not hit the server again");
+    const beforeReload=assets();
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>window.__RO_QA__?.attached&&!document.querySelector("#sp-play").disabled,undefined,{timeout:120000});
+    await page.locator("#sp-play").click();await page.locator("#charselect").waitFor({state:"visible"});
+    const repeatAssets=assets()-beforeReload;
+    assert.ok(repeatAssets<=Math.max(6,coldAssets*.2),`warm reload fetched ${repeatAssets} assets after ${coldAssets} on cold load`);
+    await page.evaluate(()=>localStorage.setItem("rate-limit-save-probe","preserve"));
+    assert.equal(await page.evaluate(async target=>(await fetch(target)).status,new URL("assets/__qa_limit__",url).href),429);
+    await page.locator("#qa-network").waitFor({state:"visible"});
+    assert.match(await page.locator("#qa-network").innerText(),/限流/);
+    assert.equal(await page.locator("#qa-retry").isDisabled(),true);
+    await page.locator("#ro-qa-panel summary").click();await page.waitForTimeout(1100);
+    assert.equal(await page.locator("#qa-retry").isVisible(),false,"countdown must not keep reopening a collapsed panel");
+    await page.locator("#ro-qa-panel summary").click();
+    const beforeCooldown=[...requests.values()].reduce((a,b)=>a+b,0);
+    const statuses=await page.evaluate(async base=>Promise.all(Array.from({length:12},(_,i)=>fetch(new URL(`assets/__qa_probe__blocked-${i}`,base)).then(r=>r.status))),url);
+    assert.ok(statuses.every(status=>status===429));
+    assert.equal([...requests.values()].reduce((a,b)=>a+b,0),beforeCooldown,"cooldown must stop queued network requests");
+    assert.equal(await page.evaluate(async target=>(await fetch(target)).status,probe),200,"cached assets remain available during cooldown");
+    assert.equal(await page.evaluate(()=>localStorage.getItem("rate-limit-save-probe")),"preserve");
+    await mkdir(path.join(repo,"test-results"),{recursive:true});
+    await page.screenshot({path:path.join(repo,"test-results/qa-pages-rate-limit.png")});
+    const beforeLimitedReload=assets();
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.waitForFunction(()=>window.__RO_QA_RATE_UNTIL__>Date.now());
+    await page.locator("#qa-network").waitFor({state:"visible"});
+    assert.equal(await page.evaluate(()=>localStorage.getItem("rate-limit-save-probe")),"preserve");
+    assert.equal(assets(),beforeLimitedReload,"manual refresh during cooldown must not start another asset burst");
+    console.log(`Production QA: character selection works; cold assets=${coldAssets}, reload assets=${repeatAssets}; duplicate cache miss=1 request; cooldown adds no network requests.`);
+  }finally{await production.close();}
+  // Inspection seams are added only after the production artifact passed its
+  // real UI and request-volume checks, in a new isolated browser context.
+  await buildQaPages({gameRoot,output:path.join(output,"qa"),repository:QA_REPOSITORY,testHook:hook});
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   // No live backend calls are needed to test either entry.
   await context.route(/^https?:\/\/(?!127\.0\.0\.1(?::|\/))/,route=>route.abort("blockedbyclient"));
@@ -91,8 +160,8 @@ try{
   await qa.setViewportSize({width:390,height:844});await qa.waitForTimeout(400);
   await qa.screenshot({path:path.join(repo,"test-results/qa-pages-entry-mobile.png")});
   await qa.setViewportSize({width:1280,height:900});
-  assert.equal(await qa.evaluate(()=>navigator.serviceWorker.controller?.scriptURL.endsWith("/qa/network-only-sw.js")),true);
-  assert.equal(await normal.evaluate(()=>navigator.serviceWorker.controller?.scriptURL.endsWith("/qa/network-only-sw.js")),false);
+  assert.equal(await qa.evaluate(()=>new URL(navigator.serviceWorker.controller.scriptURL).pathname.endsWith("/qa/network-only-sw.js")),true);
+  assert.equal(await normal.evaluate(()=>new URL(navigator.serviceWorker.controller.scriptURL).pathname.endsWith("/qa/network-only-sw.js")),false);
   assert.equal(await qa.evaluate(()=>localStorage.getItem("qa-boundary-marker")),null);
   assert.equal(await qa.evaluate(()=>sessionStorage.getItem("qa-boundary-session")),null);
   assert.equal(await qa.evaluate(()=>window.__qaPagesVerify.character("normal-qa-boundary-character")),undefined);

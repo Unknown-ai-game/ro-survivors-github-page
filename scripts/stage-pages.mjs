@@ -44,7 +44,30 @@ export async function buildQaPages({ gameRoot, output, repository, testHook = ""
   });
   const game = compiled.outputFiles[0].text;
   const gameName = `game-${hash(game)}.js`;
-  const runtime = `const prepare=${prepareQaPages.toString()};\nconst panel=${installQaPanel.toString()};\ntry {\n const {reset}=await prepare({source:${JSON.stringify(source)},worker:new URL('./network-only-sw.js',import.meta.url).href});\n panel({origin:location.origin,lockHp:false,speed:1,mode:'pages',reset});\n await import('./${gameName}');\n} catch(error) {\n const message=document.createElement('div');message.id='qa-error';message.setAttribute('role','alert');message.textContent='QA 無法啟動：'+error.message+'。請重新整理；正常遊戲未受影響。';message.style.cssText='position:fixed;inset:20px;z-index:2147483647;background:#171b24;color:#fff;padding:24px;font:16px/1.6 system-ui;';document.body.append(message);console.error(error);\n}\n`;
+  // These two tiny-image catalogs account for over two thousand startup URLs.
+  // Serve each catalog as one versioned QA pack, retaining original asset URLs.
+  const packs = {}, packFiles = [];
+  const types = { ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json" };
+  for (const folder of ["icons", "items"]) {
+    const directory = path.join(gameRoot, "assets", folder), entries = {};
+    const files = (await readdir(directory, { recursive: true, withFileTypes: true }))
+      .filter(file => file.isFile() && !file.name.startsWith("."))
+      .map(file => path.join(file.parentPath, file.name)).sort();
+    for (const file of files) entries[path.relative(directory, file).split(path.sep).join("/")] = {
+      type: types[path.extname(file)] ?? "application/octet-stream", body: (await readFile(file)).toString("base64"),
+    };
+    const body = JSON.stringify(entries), name = `asset-pack-${folder}-${hash(body)}.json`;
+    packs[folder] = name; packFiles.push({ name, body });
+  }
+  const normalWorker = await readFile(path.join(gameRoot, "sw.js"), "utf8");
+  const assets = normalWorker.match(/const ASSETS = '(ro-assets-[a-f0-9]+)'/)?.[1];
+  const shell = normalWorker.match(/const SHELL = '(ro-shell-[a-f0-9]+)'/)?.[1];
+  if (!assets || !shell) throw new Error("QA 找不到正常遊戲的快取版本，拒絕產生未分版快取");
+  const worker = (await readFile(new URL("../qa-pages/network-only-sw.js", import.meta.url), "utf8"))
+    .replaceAll("__QA_NORMAL_ASSETS__", assets).replaceAll("__QA_NORMAL_SHELL__", shell)
+    .replaceAll("__QA_ASSET_PACKS__", JSON.stringify(packs));
+  const workerVersion = hash(worker);
+  const runtime = `const prepare=${prepareQaPages.toString()};\nconst panel=${installQaPanel.toString()};\ntry {\n const {reset}=await prepare({source:${JSON.stringify(source)},worker:new URL('./network-only-sw.js?v=${workerVersion}',import.meta.url).href});\n panel({origin:location.origin,lockHp:false,speed:1,mode:'pages',reset});\n await import('./${gameName}');\n} catch(error) {\n if(globalThis.__RO_QA_RATE_UNTIL__>Date.now()){const play=document.getElementById('sp-play');if(play){play.disabled=true;play.textContent='GitHub Pages 暫時限流，請稍候';}}\n else {const message=document.createElement('div');message.id='qa-error';message.setAttribute('role','alert');message.textContent='QA 無法啟動：'+error.message+'。請稍後再試；正常角色存檔未變更。';message.style.cssText='position:fixed;inset:20px;z-index:2147483647;background:#171b24;color:#fff;padding:24px;font:16px/1.6 system-ui;';document.body.append(message);}console.error(error);\n}\n`;
   const runtimeName = `runtime-${hash(runtime)}.js`;
   const csp = "default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; form-action 'self'; object-src 'none'; base-uri 'self'";
   html = html.replace(modules[0][0], `<script type="module" src="./qa/${runtimeName}"></script>`)
@@ -57,7 +80,8 @@ export async function buildQaPages({ gameRoot, output, repository, testHook = ""
     writeFile(path.join(output, "index.html"), html),
     writeFile(path.join(output, gameName), game),
     writeFile(path.join(output, runtimeName), runtime),
-    cp(new URL("../qa-pages/network-only-sw.js", import.meta.url), path.join(output, "network-only-sw.js")),
+    writeFile(path.join(output, "network-only-sw.js"), worker),
+    ...packFiles.map(({ name, body }) => writeFile(path.join(output, name), body)),
   ]);
   return { gameName, runtimeName };
 }
