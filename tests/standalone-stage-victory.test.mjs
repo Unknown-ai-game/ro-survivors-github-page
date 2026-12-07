@@ -11,7 +11,7 @@ function extract(start,end) {
   return main.slice(from,to);
 }
 const context=vm.createContext({});
-vm.runInContext(extract("function restoreStageVictory(","function stageSpeeds()"),context);
+vm.runInContext(extract("function restoreStageVictory(","const _2="),context);
 function fixture(patch={}) {
   return { time:104,nextBoss:3,script:{bosses:[{},{},{}]},bosses:[],closeAt:-1,lootUntil:-1,...patch };
 }

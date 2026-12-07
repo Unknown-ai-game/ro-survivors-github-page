@@ -11,6 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const finite = value => typeof value === "number" && Number.isFinite(value);
 export const validPeerId = value => typeof value === "string" && UUID.test(value);
+export const validWhisperKey = value => typeof value === "string" && /^[A-Za-z0-9_-]{87}$/.test(value);
 export const cleanText = (value, limit = MAX_CHAT_LENGTH) => typeof value === "string"
   ? Array.from(value.normalize("NFC").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, " ").trim()).slice(0, limit).join("")
   : "";
@@ -106,12 +107,18 @@ export function validateLook(value, jobs, equipment) {
   }
   if (value.promotion) result.promotion = value.promotion;
   if (value.peco === true) result.peco = true;
+  if (typeof value.pet === "string" && equipment?.pets?.has(value.pet)) result.pet = value.pet;
   result.equip = {};
+  const items = equipment?.items ?? equipment;
+  const headgear = equipment?.headgear ?? items;
   if (record(value.equip)) {
-    for (const key of ["headTop", "headMid", "headLow", "weapon", "shield", "offhand", "cart"]) {
+    for (const key of ["headTop", "headMid", "headLow", "weapon", "shield", "offhand"]) {
       const id = value.equip[key];
-      if (Number.isSafeInteger(id) && id > 0 && id < 100000 && (!equipment || equipment.has(id))) result.equip[key] = id;
+      const allowed = key.startsWith("head") ? headgear : items;
+      if (Number.isSafeInteger(id) && id > 0 && id < 10000000 && (!allowed || allowed.has(id))) result.equip[key] = id;
     }
+    const cart = value.equip.cart;
+    if (Number.isInteger(cart) && cart >= 0 && cart < (equipment?.cartCount ?? 5)) result.equip.cart = cart;
   }
   return result;
 }
@@ -164,5 +171,7 @@ export function parsePeer(value, id, area, jobs, equipment) {
   if (!record(value) || value.v !== TOWN_VERSION || value.map !== TOWN_MAP || value.id !== id || !validPeerId(id)) return null;
   const name = cleanText(value.name, 24), look = validateLook(value.look, jobs, equipment), motion = validateMotion(value.motion, area);
   if (!name || !look || !motion) return null;
-  return { id, name, look, motion };
+  const lookSeq = value.lookSeq ?? 0;
+  if (!Number.isSafeInteger(lookSeq) || lookSeq < 0) return null;
+  return { id, name, look, lookSeq, motion, ...(validWhisperKey(value.whisperKey) ? { whisperKey: value.whisperKey } : {}) };
 }

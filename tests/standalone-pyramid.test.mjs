@@ -37,7 +37,7 @@ function fixture({ stage = "pyramid", mobDmg = 1, t3Boss = false } = {}) {
   for (const id of ["ghostring", "deviling", "osiris", "zombie", "skeleton", "familiar", "orc_skeleton", "drainliar", "skel_soldier", "whisper", "skel_archer", "baby_desert_wolf"]) {
     vm.runInContext(extract(data, `Q({id:"${id}"`, ");") + ");", context);
   }
-  vm.runInContext(extract(main, "const stageEnemyDefinitions=", "function stageSpeeds()"), context);
+  vm.runInContext(extract(main, "const stageEnemyDefinitions=", "const _2="), context);
   vm.runInContext("const Ep=" + extract(main, "Ep={", ",Mo=").slice(3) + ";", context);
   vm.runInContext("const pyramid=" + extract(data, ",pyramid:{", ",prt_castle:{").slice(9) + ";", context);
   vm.runInContext("const methods={" + [
