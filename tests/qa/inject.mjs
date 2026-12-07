@@ -24,7 +24,7 @@ export function instrumentQaBundle(source) {
 }
 
 // Serialized by Playwright into this session only; no game imports or disk writes.
-export function installQaPanel({ origin, lockHp, speed }) {
+export function installQaPanel({ origin, lockHp, speed, mode = "local", reset }) {
   if (location.origin !== origin || window !== window.top) return;
   const state = { lockHp, speed, attached: false, attach() { state.attached = true; refresh(); } };
   Object.defineProperty(globalThis, "__RO_QA__", { value: state });
@@ -49,26 +49,47 @@ export function installQaPanel({ origin, lockHp, speed }) {
         details{box-sizing:border-box;background:#171b24;color:#fff;border:2px solid #ffd369;border-radius:8px;padding:8px 12px;max-width:340px}
         summary{cursor:pointer;font-weight:700;color:#ffd369}
         label{display:block;cursor:pointer;margin-top:6px}
-        input{accent-color:#ffd369;margin-right:6px}
+        input{accent-color:#ffd369;margin-right:6px;min-width:18px;min-height:18px;vertical-align:middle}
         input:focus-visible,summary:focus-visible{outline:2px solid #fff;outline-offset:3px}
         p{margin:4px 0 0}small{display:block;color:#e0e4ec}
+        button,a{font:inherit;color:#fff;background:#30394b;border:1px solid #b7c5dd;border-radius:4px;padding:6px 9px;margin:8px 6px 0 0;display:inline-block;text-underline-offset:3px}
+        button{cursor:pointer}button:hover,a:hover{background:#46536a}button:focus-visible,a:focus-visible{outline:2px solid #ffd369;outline-offset:3px}
       </style>
       <details open>
-        <summary>QA 測試瀏覽器</summary>
+        <summary>${mode === "pages" ? "下游 Pages QA" : "QA 測試瀏覽器"}</summary>
         <p role="status" aria-live="polite"></p>
         <label><input id="qa-lock-hp" type="checkbox" disabled>鎖血（免受傷害，不補血）</label>
         <label><input id="qa-speed" type="checkbox" disabled>5 倍速（關閉恢復遊戲原速）</label>
-        <small>暫存角色，關閉視窗即丟棄。對外連線已阻擋。</small>
+        <small>${mode === "pages" ? "QA 存檔獨立保存；僅測單機玩法。" : "暫存角色，關閉視窗即丟棄。對外連線已阻擋。"}</small>
+        ${mode === "pages" ? '<button id="qa-reset" type="button">清除 QA 存檔</button><a href="../" id="qa-normal">返回正常遊戲</a>' : ""}
       </details>`;
     hp = root.querySelector("#qa-lock-hp");
     pace = root.querySelector("#qa-speed");
     status = root.querySelector('[role="status"]');
     hp.addEventListener("change", () => { state.lockHp = hp.checked; refresh(); });
     pace.addEventListener("change", () => { state.speed = pace.checked ? 5 : 1; refresh(); });
+    root.querySelector("#qa-reset")?.addEventListener("click", reset);
+    if (mode === "pages") root.querySelector("#qa-normal").href = document.baseURI;
     for (const event of ["keydown", "keyup", "pointerdown", "pointerup", "click"]) {
       host.addEventListener(event, e => e.stopPropagation());
     }
     document.body.append(host);
+    if (mode === "pages") {
+      const controls = ["skillbar", "runitems"].map(id => document.getElementById(id)).filter(Boolean);
+      const details = root.querySelector("details");
+      const place = () => {
+        const visible = controls.map(control => control.getBoundingClientRect()).filter(rect => rect.width && rect.height);
+        const top = matchMedia("(max-width: 980px)").matches && visible.length
+          ? Math.min(...visible.map(rect => rect.top)) : innerHeight;
+        host.style.bottom = `${Math.max(8, innerHeight - top + 8)}px`;
+        details.style.maxHeight = `${Math.max(72, top - 16)}px`;
+        details.style.overflowY = "auto";
+      };
+      const observer = new ResizeObserver(place);
+      for (const control of controls) observer.observe(control);
+      window.addEventListener("resize", place);
+      place();
+    }
     refresh();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount, { once: true });
