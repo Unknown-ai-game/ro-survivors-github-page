@@ -27,6 +27,15 @@ test("development mode cannot publish PRs or change upstream release routing",()
   }
 });
 
+test("a development fork can use dev as default while main remains a non-publishing mirror",()=>{
+  for(const eventName of ["push","workflow_dispatch"]){
+    for(const branch of ["main","dev","published","codex/feature"]){
+      assert.deepEqual(ciPolicy({repository:"irons163/ro-survivors-github-page",eventName,ref:`refs/heads/${branch}`,
+        defaultBranch:"dev",gameChanged:true,forkDevelopment:true}),{fullTests:false,deploy:branch==="dev"});
+    }
+  }
+});
+
 test("ordinary forks continue using published unless the mode is boolean true",()=>{
   for(const forkDevelopment of [undefined,false,"true"]){
     assert.equal(ciPolicy({repository:"a/fork",eventName:"push",ref:"refs/heads/published",gameChanged:true,forkDevelopment}).deploy,true);
@@ -88,7 +97,7 @@ test("workflow environment explicitly selects development routing",()=>{
     const output=join(directory,"out");
     const script=new URL("../scripts/ci-policy.mjs",import.meta.url);
     const result=spawnSync(process.execPath,[script.pathname],{encoding:"utf8",env:{...process.env,GITHUB_OUTPUT:output,
-      RO_CI_REPOSITORY:"a/fork",RO_CI_EVENT_NAME:"push",RO_CI_REF:"refs/heads/dev",RO_CI_GAME_CHANGED:"true",RO_FORK_DEVELOPMENT:"true"}});
+      RO_CI_REPOSITORY:"a/fork",RO_CI_EVENT_NAME:"push",RO_CI_REF:"refs/heads/dev",RO_CI_DEFAULT_BRANCH:"dev",RO_CI_GAME_CHANGED:"true",RO_FORK_DEVELOPMENT:"true"}});
     assert.equal(result.status,0,result.stderr);
     assert.equal(readFileSync(output,"utf8"),"full_tests=false\ndeploy=true\n");
   }finally{rmSync(directory,{recursive:true,force:true});}

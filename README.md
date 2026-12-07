@@ -8,7 +8,7 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ## 此 fork 的開發分工
 
-`irons163/ro-survivors-github-page` 是開發用 fork，Pages 網址只供開發者驗收。預設分支保留 `main`，乾淨同步上游；`dev` 保存尚未發布的功能並部署測試站。一般使用者 fork 的 `published` 通道不受影響。
+`irons163/ro-survivors-github-page` 是開發用 fork，Pages 網址只供開發者驗收。此 fork 的預設分支為 `dev`，保存尚未發布的功能、自訂工作流程並部署測試站；`main` 與上游 `main` 保持完全同步。這是此下游的設定，上游倉庫及一般使用者 fork 的 `published` 通道不變。
 
 從上游 `main` 開短功能分支，整合到 `dev` 試玩；送上游時由原功能分支開 PR，只帶本次功能。金字塔等既有開發成果已保留，其他未合併分支仍獨立存在。測試作弊放在測試注入或實驗分支，不成為正常單機預設行為。
 

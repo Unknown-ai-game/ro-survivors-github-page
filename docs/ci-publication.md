@@ -32,9 +32,9 @@ GitHub Pages 的 github-pages 環境若只允許 main，需由儲存庫管理員
 
 ## 開發用 fork：main 同步、dev 驗收
 
-若 fork 網址只供開發者測試，可在自己的儲存庫變數設定 `RO_FORK_DEVELOPMENT=true`。這是明確選用的模式；未設定的 fork 繼續使用上述 `published` 正式版通道，上游發布方式不變。
+以下配置只套用於開發用下游 `irons163/ro-survivors-github-page`，由該 fork 的儲存庫變數 `RO_FORK_DEVELOPMENT=true` 啟用；不需要修改上游工作流程或建立上游 dev。未設定的 fork 繼續使用上述 `published` 正式版通道。
 
-- 預設分支維持 `main`。首次轉換前，先把所有獨有提交完整保留到 `dev` 與備份分支，再人工讓 `main` 對齊上游；不可直接丟棄客製內容。
+- 此下游的預設分支為 `dev`，讓 GitHub 排程讀取下游專用工作流程；`main` 保持與上游完全相同。首次轉換前，先把所有獨有提交完整保留到 `dev` 與備份分支，再人工讓 `main` 對齊上游；不可直接丟棄客製內容。
 - Auto Sync 只快轉同步上游 `main` 到 fork `main`。如果歷史分岔就停止，不強推、不合併，也不更新 `dev` 或部署網站。
 - fork 的 Pages 只接受 `dev`；`main` 與 `published` 不部署。管理員須先在 `github-pages` 環境允許 `dev`。推送或手動執行 `dev` 時，仍通過輕量檢查，且只有遊戲內容與上次發布不同才部署。
 - 從乾淨的上游 `main` 建立短功能分支；整合到 `dev` 驗收。送上游的 PR 來自功能分支，只包含該功能，不直接把整個 `dev` 合入上游。
