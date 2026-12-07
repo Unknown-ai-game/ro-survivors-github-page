@@ -411,6 +411,9 @@ try {
     for(let tick=0;tick<600;tick++){w.state='playing';w.tick(.05);}
     const mobs=w.enemies.filter(e=>!e.dead&&!e.def.boss);
     if(!mobs.some(e=>e.def.id.startsWith('orc_')))throw Error('Orc Village waves did not spawn orcs');
+    if(mobs.some(e=>!e.def.id.startsWith('orc_')))throw Error('Orc Village spawned non-orc regulars: '+[...new Set(mobs.map(e=>e.def.id))]);
+    if(w.script.bgm!=='orc_village')throw Error('Orc Village is not using its native BGM');
+    for(const id of ['orc_baby','orc_archer']){const e=w.spawnEnemy(id,1,false,{x:w.player.x+60,y:w.player.y});if(!e)throw Error('Native '+id+' failed to spawn');}
     const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);
     const damage={};
     for(const id of ['high_orc','goblin_leader','orc_hero']){

@@ -257,7 +257,9 @@
     "matyr": "sprites/pyramid/matyr.json",
     "mimic": "sprites/pyramid/mimic.json",
     "osiris": "sprites/pyramid/osiris.json",
-    "fx_pyramid_blackbubble": "sprites/pyramid/fx_pyramid_blackbubble.json"
+    "fx_pyramid_blackbubble": "sprites/pyramid/fx_pyramid_blackbubble.json",
+    "orc_baby": "sprites/orc_village/orc_baby.json",
+    "orc_archer": "sprites/orc_village/orc_archer.json"
   },
   "icons": {
     "job_knight": "icons/job_knight.png",
@@ -2163,7 +2165,18 @@
     "pyramid_osiris_attack2": "sounds/osiris_attack2.wav",
     "pyramid_osiris_damage": "sounds/osiris_damage.wav",
     "pyramid_osiris_die": "sounds/osiris_die.wav",
-    "pyramid_tarou_stand": "sounds/tarou_stand.wav"
+    "pyramid_tarou_stand": "sounds/tarou_stand.wav",
+    "orc_village_orc_baby_move": "sounds/orc_village/orc_village_orc_baby_move.wav",
+    "orc_village_orc_baby_attack": "sounds/orc_village/orc_village_orc_baby_attack.wav",
+    "orc_village_orc_baby_damage": "sounds/orc_village/orc_village_orc_baby_damage.wav",
+    "orc_village_orc_baby_die": "sounds/orc_village/orc_village_orc_baby_die.wav",
+    "orc_village_ork_warrior_breath": "sounds/ork_warrior_breath.wav",
+    "orc_village_ork_warrior_step1": "sounds/ork_warrior_step1.wav",
+    "orc_village_ork_warrior_step2": "sounds/ork_warrior_step2.wav",
+    "orc_village_orc_archer_attack": "sounds/orc_village/orc_village_orc_archer_attack.wav",
+    "orc_village_monster_woodenmail": "sounds/monster_woodenmail.wav",
+    "orc_village_ork_warrior_damage": "sounds/ork_warrior_damage.wav",
+    "orc_village_ork_warrior_die1": "sounds/ork_warrior_die1.wav"
   },
   "bgm": {
     "field": "bgm/field.mp3",
@@ -2178,7 +2191,8 @@
     "byalan": "bgm/byalan.mp3",
     "endless": "bgm/endless.mp3",
     "louyang": "bgm/louyang.mp3",
-    "geffen": "bgm/geffen.mp3"
+    "geffen": "bgm/geffen.mp3",
+    "orc_village": "bgm/orc_village.mp3"
   },
   "maps": {
     "prt_fild08": "maps/prt_fild08/map.json",

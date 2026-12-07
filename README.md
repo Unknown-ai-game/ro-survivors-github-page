@@ -75,7 +75,7 @@ Auto Sync 在此 fork 只快轉同步 `main`，不動 `dev` 或測試站。`dev`
 - **蛇王寵物**：在龍之城燈籠祭擊敗 Evil Snake Lord，有 1% 基礎機率掉落寵物蛋，套用現有掉落倍率。撿取後結算即可取得；不提供免費領取，已持有的不會重複掉落或重設親密度。Ms008 挑戰維持不掉戰利品。
 - **珠寶商**：恢復製作與粉碎分頁，沿用原有配方、成本和品質機率；鑲嵌中的寶石不能拿去粉碎。取下已鑲嵌的寶石仍按原規則銷毀。
 - **夢羅克金字塔**：擊敗哥布林王座的 Goblin King 且 GS 達 370 後開放（Lv 41–44，12 分鐘）。使用原版金字塔六樓 `moc_pryd06` 的地形、牆面、石柱、棺木、火炬與碰撞資料，從南側大廳出發；孤立的地形不會生成怪物。木乃伊、邪惡木乃伊、蛇女、黑狐、寶箱怪與 Osiris 使用原版八方向動畫及音效。普通怪以 Lv 41 計算經驗；3 分鐘出 Lv 42 Ghostring、6 分鐘出 Lv 43 Deviling、9 分鐘出 Lv 44 MVP Osiris，其他地圖的共用怪物等級保留。勾選「更強的首領」後，三隻頭目分別新增墓穴迴響、暗影之翼、墓穴環陣，以紫色預警提示。Osiris 出場後有 3 分鐘戰鬥時間，超時開始隕石。舊版金字塔戰鬥存檔會補足這 1 分鐘，重複續玩不會再次延長；新地圖會把原地圖界外的角色與頭目移回可行走地面，保留戰鬥時間與血量。
-- **獸人村**：接續普隆德拉城堡劇情，追進獸人之地救回被 Orc Hero 擄走的公主。擊敗金字塔的 Osiris 且 GS 達 400 後開放（Lv 44–48，12 分鐘）。獸人與哥布林聯軍波次，3 分鐘出 High Orc、6 分鐘出 Goblin Leader、9 分鐘出 MVP Orc Hero，會召喚 Orc Warrior 增援。地圖以未使用的吉芬森林營地重繪成乾燥的獸人之地，關卡卡圖也一併轉色，由 `scripts/build-orc-village-map.py` 產生。
+- **獸人村**：接續普隆德拉城堡劇情，追進獸人之地救回被 Orc Hero 擄走的公主。擊敗金字塔的 Osiris 且 GS 達 400 後開放（Lv 44–48，12 分鐘）。使用原版獸人村 `gef_fild10` 的地形、模型、碰撞、小地圖與原版背景音樂（BGM 35）。波次只出現獸人村與獸人地洞的原生怪物：獸人戰士、獸人女、獸人寶寶、獸人弓箭手與獸人骷髏；獸人寶寶與獸人弓箭手使用原版八方向動畫及音效，沿用被取代的狗頭人與哥布林弓箭手的戰鬥數值與裝備掉落。3 分鐘出 High Orc、6 分鐘出 Goblin Leader、9 分鐘出 MVP Orc Hero，會召喚 Orc Warrior 增援。素材由 `scripts/build-orc-village-map.py --source <RAGNAROK_261002-assets>` 從原版客戶端匯入。
 - **迷宮森林**：Baphomet 盤踞的普隆德拉北方森林。擊敗獸人村的 Orc Hero 且 GS 達 430 後開放（Lv 48–52，12 分鐘）。森林與惡魔系怪物波次，後段混入 Baphomet Jr.；3 分鐘出 Giant Whisper、6 分鐘出 Cat o' Nine Tails、9 分鐘出 MVP Baphomet，會瞬移並召喚 Baphomet Jr.，掉落 Majestic Goat 與 Crescent Scythe。地圖以未使用的普隆德拉原野森林重繪成紫色夜林，關卡卡圖由普隆德拉原野夜景轉色，由 `scripts/build-labyrinth-map.py` 產生。
   獸人村與迷宮森林開啟「更強的首領」難度時，Orc Hero 與 Baphomet 各多一招紫色預警的高難度技能：獸人之怒、深淵雷擊。
 - **Ms008 挑戰**：加入已有完整戰鬥實作的 Geffen Dragon Fly、舊版 Goblin Steamrider、Osiris、Orc Hero 與 Baphomet；其他僅有早期占位數值的頭目不加入。

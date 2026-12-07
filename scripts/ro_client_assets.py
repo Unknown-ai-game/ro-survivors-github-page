@@ -177,12 +177,13 @@ def read_world(data):
     return models, fires, dict(longitude=longitude, latitude=latitude, diffuse=diffuse, ambient=ambient)
 
 
-def read_sprite(data):
+def read_sprite(data, truecolor=False):
+    """Return indexed frames; with truecolor, also the RGBA frames (ACT layer kind 1)."""
     r = Reader(data)
     if r.take(2) != b"SP" or r.unpack("BB") != (1, 2):
         raise ValueError("Expected SPR 2.1")
     indexed, rgba = r.unpack("HH")
-    if rgba:
+    if rgba and not truecolor:
         raise ValueError("Unexpected truecolor sprite")
     palette = np.frombuffer(data[-1024:], dtype=np.uint8).reshape(256,4).copy()
     palette[:,3] = 255
@@ -197,9 +198,15 @@ def read_sprite(data):
         if len(pixels) != w*h:
             raise ValueError("SPR RLE length mismatch")
         images.append(Image.fromarray(palette[np.frombuffer(pixels,dtype=np.uint8).reshape(h,w)]))
+    colour = []
+    for _ in range(rgba):
+        w, h = r.unpack("HH")
+        # Stored bottom-up as ABGR.
+        abgr = np.frombuffer(r.take(w*h*4), dtype=np.uint8).reshape(h, w, 4)[::-1]
+        colour.append(Image.fromarray(np.ascontiguousarray(abgr[:, :, ::-1])))
     if r.at != len(data)-1024:
         raise ValueError("SPR data/palette boundary mismatch")
-    return images
+    return (images, colour) if truecolor else images
 
 
 def read_actions(data):
