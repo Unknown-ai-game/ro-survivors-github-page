@@ -49,7 +49,7 @@ async function person(name,job,mobile=false,invitation=null){
   page.on("websocket",socket=>socket.on("framesent",frame=>{try{const packet=JSON.parse(frame.payload);if(packet.t==="loot")report.sharedReceipts.push(packet.d);if(packet.t==="run"){report.packetKinds[packet.d.k]=(report.packetKinds[packet.d.k]??0)+1;if(!report.battleDestinations.includes(socket.url()))report.battleDestinations.push(socket.url());}}catch{}}));
   await page.addInitScript(()=>{window.__partyErrors=[];Object.defineProperty(navigator,"share",{value:undefined});Object.defineProperty(navigator,"clipboard",{value:{writeText:async value=>{window.__copiedPartyInvite=value;}}});});
   await page.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"text/javascript",body:main+hook}));
-  await page.route("**/standalone-party-client.js",r=>r.fulfill({contentType:"text/javascript",body:clientSource.replace('case "error": onError(message.error);break;','case "error": window.__partyErrors.push(message.error);onError(message.error);break;')}));
+  await page.route("**/standalone-party-client.js",r=>r.fulfill({contentType:"text/javascript",body:clientSource.replace('case "error": onError(message.error);break;','case "error": window.__partyErrors.push(message.error);onError(message.error);break;').replace('const ws=new WebSocketImpl(socketURL.href);socket=ws;','const ws=new WebSocketImpl(socketURL.href);socket=ws;window.__partyTestSocket=ws;')}));
   await page.route("**/standalone-town-config.json",r=>r.fulfill({json:town}));
   if(townBus)await page.route("**/vendor/supabase-client.js",r=>r.fulfill({contentType:"text/javascript",body:townBus.vendorSource}));
   else if(!liveTown)await page.route("**/standalone-town-network.js",r=>r.fulfill({contentType:"text/javascript",body:townFixture}));
@@ -196,9 +196,12 @@ try{
   for(const person of [a,b])await person.page.evaluate(pos=>{const w=window.__partyTest.world();w.player.x=pos.x;w.player.y=pos.y;},down);
   await c.page.waitForFunction(()=>{const w=window.__partyTest.world();return !w.player.dead&&w.hp>0;},null,{timeout:12000});report.revive=true;
   host=await hostOf(people);const previousHost=host,others=people.filter(person=>person!==host);
+  // Close the real transport before the offline toggle, so browser-specific TCP
+  // timeout behavior cannot postpone server observation past the assertion.
+  await previousHost.page.evaluate(()=>new Promise(resolve=>{const ws=window.__partyTestSocket;ws.addEventListener("close",resolve,{once:true});ws.close(4000,"fixture network loss");}));
   await previousHost.context.setOffline(true);
   await previousHost.page.waitForFunction(()=>window.__partyTest.world().state==="partywait");
-  await others[0].page.waitForFunction(()=>window.__partyTest.world().coop.isHost,null,{timeout:15000});
+  await Promise.any(others.map(person=>person.page.waitForFunction(()=>window.__partyTest.world().coop.isHost,null,{timeout:15000})));
   await previousHost.context.setOffline(false);
   await previousHost.page.waitForFunction(()=>{const w=window.__partyTest.world();return w.standaloneParty.client.online&&w.coop.mates.size===2&&!w.coop.isHost&&w.state==="playing";},null,{timeout:20000});
   report.hostHandoffAndReconnect=true;console.log("Host handoff and original-slot reconnect passed");

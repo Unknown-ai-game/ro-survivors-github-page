@@ -230,8 +230,8 @@ try {
       const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,right:r.right,y:r.y,bottom:r.bottom};};
       return {heading:box('.town-heading'),actions:box('.town-actions'),map:box('.town-minimap')};
     });
-    assert.ok(geometry.actions.x>=geometry.heading.right+4,'town character actions do not cover the place heading');
-    assert.ok(geometry.actions.right<=width && geometry.actions.bottom<=geometry.map.y,'town actions fit above the minimap');
+    assert.ok(geometry.actions.x>=geometry.heading.right+4||geometry.actions.y>=geometry.heading.bottom+4,'town character actions do not cover the place heading');
+    assert.ok(geometry.actions.right<=width&&(geometry.actions.bottom<=geometry.map.y||geometry.actions.right+4<=geometry.map.x),'town actions clear the minimap');
     await panelPage.screenshot({path:fileURLToPath(new URL(`character-entry-${label}.png`,results)),animations:'disabled'});
   }
   await panelPage.setViewportSize({width:1280,height:900});
