@@ -68,3 +68,12 @@ test("Orc Village waves only spawn orcs with client sprites", () => {
   assert.notEqual(table.orc_baby, table.kobold_3);
   assert.deepEqual(table.orc_archer, table.goblin_archer);
 });
+
+test("the stage banner gives Orc Hero's tall plume room so his body matches the other MVPs", () => {
+  const build = new URL("../build/", assets);
+  const main = readFileSync(new URL("main-B5fPZH1M.js", build), "utf8");
+  const css = readFileSync(new URL("main-hOcO6pzu.css", build), "utf8");
+  assert.match(main, /<span class="stg-banner-mvp" data-mvp="\$\{p\.mvp\.id\}">/);
+  assert.match(css, /\.stg-banner-mvp img\{max-height:176px;image-rendering:pixelated\}\.stg-banner-mvp\[data-mvp=orc_hero\] img\{max-height:236px\}/);
+  assert.match(css, /\.stg-banner-mvp img\{max-height:136px\}\.stg-banner-mvp\[data-mvp=orc_hero\] img\{max-height:182px\}\}/);
+});
