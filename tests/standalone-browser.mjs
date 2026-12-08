@@ -359,7 +359,7 @@ try {
   report.bosses=await page.evaluate(async()=>{
     const t=window.__roTest;
     const outcomes=[];
-    for(const id of ['gef_dragon_fly','goblin_steamrider','osiris','orc_hero']){
+    for(const id of ['gef_dragon_fly','goblin_steamrider','osiris','orc_hero','baphomet']){
       for(const position of ['center','edge']){
         const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1},'mvp_arena');
         const w=t.getWorld();await w.world3d.whenReady();w.god=true;w.nextBoss=w.script.bosses.length;
@@ -382,7 +382,7 @@ try {
         w.renderWorld();outcomes.push({id,position,skills:brain.skills.length});t.close();
       }
     }
-    for(const id of ['osiris','orc_hero'])if(!t.stage('mvp_arena').bosses.some(b=>b.id===id))throw Error(id+' missing from the MVP challenge');
+    for(const id of ['osiris','orc_hero','baphomet'])if(!t.stage('mvp_arena').bosses.some(b=>b.id===id))throw Error(id+' missing from the MVP challenge');
     return outcomes;
   });
 
@@ -436,10 +436,46 @@ try {
   await page.evaluate(()=>window.__roTest.close());
   console.log('Orc Village:',JSON.stringify(report.orcVillage));
 
+  report.labyrinth=await page.evaluate(async()=>{
+    const t=window.__roTest;t.close();
+    const stage=t.stage('labyrinth');
+    if(stage?.map!=='prt_maze02'||stage.bosses.map(b=>b.id).join()!=='vagabond_wolf,ghostring,baphomet')throw Error('Labyrinth stage definition is incomplete');
+    const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1},'labyrinth');
+    const w=t.getWorld();await w.world3d.whenReady();w.god=true;
+    if(w.map.name!=='prt_maze02'||!w.walk)throw Error('Labyrinth map did not load');
+    if(w.script.bgm!=='labyrinth')throw Error('Labyrinth is not using its native BGM');
+    const natives=['stem_worm','side_winder','hunter_fly','mantis','killer_mantis','baphomet_jr'];
+    w.waveTime=400;
+    for(let tick=0;tick<600;tick++){w.state='playing';w.tick(.05);}
+    const mobs=w.enemies.filter(e=>!e.dead&&!e.def.boss);
+    if(!mobs.length)throw Error('Labyrinth waves did not spawn');
+    if(mobs.some(e=>!natives.includes(e.def.id)))throw Error('Labyrinth spawned non-native regulars: '+[...new Set(mobs.map(e=>e.def.id))]);
+    for(const id of natives.filter(id=>id!=='baphomet_jr')){const e=w.spawnEnemy(id,1,false,{x:w.player.x+60,y:w.player.y});if(!e)throw Error('Native '+id+' failed to spawn');}
+    const [x,y]=w.walk.nearestWalkable(w.player.x,w.player.y);
+    const damage={};
+    for(const id of ['vagabond_wolf','ghostring','baphomet']){
+      const boss=w.spawnBoss(id,x+80,y+80);if(!boss)throw Error('Labyrinth boss failed to spawn '+id);
+      damage[id]=boss.damage;boss.hp=boss.maxHp=1e9;
+    }
+    if(damage.vagabond_wolf<damage.baphomet*.5||damage.ghostring<damage.baphomet*.5)throw Error('Labyrinth mini-bosses were not scaled: '+JSON.stringify(damage));
+    for(let tick=0;tick<1200;tick++){w.state='playing';w.tick(.05);}
+    const bapho=w.bosses.find(b=>b.def.id==='baphomet');
+    const nearest=w.walk.nearestWalkable(bapho.x,bapho.y);
+    if(!Number.isFinite(bapho.x)||Math.hypot(nearest[0]-bapho.x,nearest[1]-bapho.y)>90)throw Error('Baphomet left the labyrinth');
+    const juniors=w.enemies.filter(e=>!e.dead&&e.def.id==='baphomet_jr').length;
+    if(!juniors)throw Error('Baphomet Jr. never appeared');
+    w.renderWorld();
+    return {map:w.map.name,mobs:mobs.length,mobKinds:[...new Set(mobs.map(e=>e.def.id))],damage,baphometJr:juniors};
+  });
+  await page.waitForTimeout(1500);
+  await page.screenshot({path:fileURLToPath(new URL('labyrinth.png',results))});
+  await page.evaluate(()=>window.__roTest.close());
+  console.log('Labyrinth:',JSON.stringify(report.labyrinth));
+
 
   report.hardBosses=await page.evaluate(async()=>{
     const t=window.__roTest,outcomes=[];
-    for(const [stage,id,skill] of [['pyramid','osiris','Anillos de la tumba'],['orc_village','orc_hero','Furia orca']]){
+    for(const [stage,id,skill] of [['pyramid','osiris','Anillos de la tumba'],['orc_village','orc_hero','Furia orca'],['labyrinth','baphomet','Rayos del abismo']]){
       t.close();
       const c=t.make('knight');await t.start(c,undefined,{...t.An,bank:1,bossUp:1},stage);
       const w=t.getWorld();await w.world3d.whenReady();

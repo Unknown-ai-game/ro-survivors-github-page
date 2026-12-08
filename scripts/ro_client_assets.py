@@ -239,7 +239,7 @@ def read_actions(data):
         raise ValueError("Expected ACT")
     minor, major = r.unpack("BB")
     version = (major, minor)
-    if version not in ((2,4), (2,5)):
+    if not (2,0) <= version <= (2,5):
         raise ValueError(f"Unsupported ACT {version}")
     count = r.one("H")
     r.take(10)
@@ -252,17 +252,22 @@ def read_actions(data):
             for _ in range(r.one()):
                 x,y,index,mirror = r.unpack("4i")
                 color = r.unpack("4B")
-                sx,sy,angle,kind = r.unpack("2f2i")
+                # ACT 2.0-2.3 store one uniform scale; 2.4+ store x and y separately.
+                sx, = r.unpack("f")
+                sy = r.one("f") if version >= (2,4) else sx
+                angle,kind = r.unpack("2i")
                 if version >= (2,5):
                     r.take(8)
                 layers.append(dict(x=x,y=y,index=index,mirror=mirror,color=color,sx=sx,sy=sy,angle=angle,kind=kind))
             sound = r.one("i")
-            r.take(r.one()*16)
+            if version >= (2,3):
+                r.take(r.one()*16)
             frames.append((layers,sound))
         actions.append({"frames": frames})
-    sounds = [r.string(40) for _ in range(r.one())]
+    sounds = [r.string(40) for _ in range(r.one())] if version >= (2,1) else []
     for action in actions:
-        action["delay"] = r.one("f")*25
+        # Before ACT 2.2 the client used its default 4 ticks (100 ms) per frame.
+        action["delay"] = r.one("f")*25 if version >= (2,2) else 100
     if r.at != len(data):
         raise ValueError("ACT trailing data")
     return actions, sounds
