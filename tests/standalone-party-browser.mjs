@@ -135,6 +135,14 @@ try{
   assert.equal(report.mobileBattleGeometry.focusRule,true);
   await a.page.screenshot({path:fileURLToPath(new URL("party-combat-desktop.png",results)),animations:"disabled"});
   await c.page.screenshot({path:fileURLToPath(new URL("party-combat-mobile.png",results)),animations:"disabled"});
+  for(const [label,size] of [['landscape',{width:844,height:390}],['tablet',{width:768,height:1024}]]){
+    await c.page.setViewportSize(size);await c.page.waitForTimeout(200);
+    const box=await c.page.locator('#lobby-chat').boundingBox(),skills=await c.page.locator('#skillbar').boundingBox();
+    assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=size.width&&box.y+box.height<=size.height);
+    assert.ok(box.x+box.width<=skills.x||box.x>=skills.x+skills.width||box.y+box.height<=skills.y);
+    await c.page.screenshot({path:fileURLToPath(new URL(`party-combat-${label}.png`,results)),animations:'disabled'});
+  }
+  await c.page.setViewportSize({width:390,height:844});
   // Remove fixture threats through the real host kill path before testing rescue.
   host=await hostOf(people);await host.page.evaluate(()=>{const w=window.__partyTest.world();for(const e of [...w.enemies])if(!e.dead){e.hp=0;w.killEnemy(e);}for(const p of w.pickups)p.dead=true;});
   for(const person of people)await person.page.evaluate(()=>{window.__partyTest.world().autoPick=false;});
