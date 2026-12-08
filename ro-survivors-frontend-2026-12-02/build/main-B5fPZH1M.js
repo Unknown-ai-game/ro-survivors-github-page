@@ -1349,7 +1349,7 @@ void main() {
         <span class="stg-banner-state ${v.cls}">${v.text}</span>
         ${n.has(o)?`<span class="stg-banner-new">${d("¡Nuevo stage!")}</span>`:""}
         ${QM(p).pill}
-        <span class="stg-banner-mvp">${Tt(p.mvp.id,2)?`<img src="${Tt(p.mvp.id,2)}" alt="">`:""}</span>
+        <span class="stg-banner-mvp" data-mvp="${p.mvp.id}">${Tt(p.mvp.id,2)?`<img src="${Tt(p.mvp.id,2)}" alt="">`:""}</span>
         <div class="stg-banner-text"><b>${p.name}</b><small>${p.place} · MVP ${jo(uu(p.mvp.id))}</small></div>
       </div>
       <div class="stg-sec"><div class="box-title">${d("Jefes")}</div><div class="stg-bosses">${p.minis.map(j=>l(j.id,j.t,!1)).join("")}${l(p.mvp.id,p.mvp.t,!0)}</div></div>
