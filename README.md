@@ -79,7 +79,7 @@ Auto Sync 在此 fork 只快轉同步 `main`，不動 `dev` 或測試站。`dev`
 - **獸人村**：接續普隆德拉城堡劇情，追進獸人之地救回被 Orc Hero 擄走的公主。擊敗金字塔的 Osiris 且 GS 達 400 後開放（Lv 44–48，12 分鐘）。使用原版獸人村 `gef_fild10` 的地形、模型、碰撞、小地圖與原版背景音樂（BGM 35）。波次只出現獸人村與獸人地洞的原生怪物：獸人戰士、獸人女、獸人寶寶、獸人弓箭手與獸人骷髏；獸人寶寶與獸人弓箭手使用原版八方向動畫及音效，沿用被取代的狗頭人與哥布林弓箭手的戰鬥數值與裝備掉落。3 分鐘出 High Orc、6 分鐘出 Goblin Leader、9 分鐘出 MVP Orc Hero，會召喚 Orc Warrior 增援。素材由 `scripts/build-orc-village-map.py --source <RAGNAROK_261002-assets>` 從原版客戶端匯入。
 - **迷宮森林**：Baphomet 盤踞的普隆德拉北方森林。擊敗獸人村的 Orc Hero 且 GS 達 430 後開放（Lv 48–52，12 分鐘）。使用原版普隆德拉迷宮森林 2 樓 `prt_maze02` 的地形、模型、碰撞、小地圖與迷宮森林的原版背景音樂（BGM 16）；Baphomet 所在的 3 樓被林牆切成只靠伺服器傳送點相連的小房間，客戶端沒有這些傳送資料，因此改用整片相連的 2 樓森林。波次只出現客戶端導航資料列在 3 樓 `prt_maze03` 的怪物：灰森靈、黑蛇、赤蒼蠅、螳螂、狂暴螳螂，後段混入小巴風特；這些怪與小巴風特都改用原版八方向動畫及音效，沿用被取代角色的戰鬥數值與裝備掉落。3 分鐘出 Vagabond Wolf、6 分鐘出 Ghostring、9 分鐘出 MVP Baphomet，會瞬移並召喚小巴風特，掉落 Majestic Goat 與 Crescent Scythe。素材由 `scripts/build-labyrinth-map.py --source <RAGNAROK_261002-assets>` 從原版客戶端匯入。
   獸人村與迷宮森林開啟「更強的首領」難度時，Orc Hero 與 Baphomet 各多一招紫色預警的高難度技能：獸人之怒、深淵雷擊。
-- **Ms008 挑戰**：加入已有完整戰鬥實作的 Geffen Dragon Fly、舊版 Goblin Steamrider、Osiris、Orc Hero 與 Baphomet；其他僅有早期占位數值的頭目不加入。
+- **Ms008 挑戰**：廣場中央原本的 Ms008 NPC 改名為「特殊副本」，對話選單上方列出可進入的副本，目前只有「Ms008的挑戰」一關，說明、升級方式與進入流程不變。加入已有完整戰鬥實作的 Geffen Dragon Fly、舊版 Goblin Steamrider、Osiris、Orc Hero 與 Baphomet；其他僅有早期占位數值的頭目不加入。
 - **診斷工具**：在設定的畫面分頁開關效能統計，或查看此瀏覽器記錄的事故診斷。
 
 這些變更僅適用單機模式。缺少素材的 Shadow Niff、未完成職業素材、缺少武器型別與模型的 Waghnak，以及已退役的濃縮精煉礦沒有開放。原站帳號、交易與線上排行榜仍需要原站後端；單機塔只記錄本機最佳成績。
