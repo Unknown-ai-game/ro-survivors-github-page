@@ -31,11 +31,14 @@ def main():
         raise SystemExit("Cannot locate the Service Worker shell manifest")
     original = json.loads(base64.b64decode(match[1]))
     paths = [entry[0] for entry in original]
-    for name in ("standalone-news.js", "standalone-splash.css", "release.json", "standalone-pyramid-player.js", "standalone-pyramid-status.js", "standalone-pyramid.js", "standalone-orc-village.js", "standalone-labyrinth.js", "standalone-jeweler.js", "standalone-content.js", "standalone-content.css",
+    for name in ("standalone-news.js", "standalone-splash.css", "release.json", "standalone-pyramid-player.js", "standalone-pyramid-status.js", "standalone-pyramid.js", "standalone-orc-village.js", "standalone-labyrinth.js", "standalone-falcon.js", "standalone-jeweler.js", "standalone-content.js", "standalone-content.css",
                  "standalone-tower.js", "standalone-tower-runtime.js", "standalone-stage-state.js", "standalone-battle-controls.js",
                  "standalone-town.js", "standalone-town-network.js", "standalone-town-protocol.js", "standalone-town-camera.js",
                  "standalone-town-chat.js", "standalone-town-whisper.js", "standalone-town-motion.js",
                  "standalone-town.css", "standalone-town-config.json", "vendor/supabase-client.js"):
+        if name not in paths:
+            paths.append(name)
+    for name in ("standalone-party-protocol.js", "standalone-party-client.js", "standalone-party-combat.js", "standalone-party-chat.js", "standalone-party-invite.js", "standalone-party-ui.js", "standalone-party-config.json", "standalone-party.css"):
         if name not in paths:
             paths.append(name)
     entries = []
