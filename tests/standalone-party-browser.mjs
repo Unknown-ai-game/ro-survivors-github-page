@@ -180,15 +180,33 @@ try{
   assert.deepEqual(townPoseAfter,townPose,"clicking the window does not walk the character");
   await toggle.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'true');
   await a.page.locator('[data-party-window="open"]').click();await a.page.locator('.standalone-party').waitFor();
-  // Mobile: the open chat spans the bottom, so the window moves clear of it.
-  await c.page.locator('#chat-toggle').click();await c.page.locator('#lobby-chat:not(.collapsed)').waitFor();
+  // Mobile portrait, short and landscape: with chat closed or open the window stays
+  // inside the viewport, clear of chat and the top-right controls, and its whole
+  // roster and party-menu button stay reachable (the body scrolls when space is short).
   {
-    const chat=await c.page.locator('#lobby-chat').boundingBox(),win=await c.page.locator('#town-party-window').boundingBox(),map=await c.page.locator('.town-minimap').boundingBox();
-    const apart=(p,q)=>p.x+p.width<=q.x||q.x+q.width<=p.x||p.y+p.height<=q.y||q.y+q.height<=p.y;
-    assert.ok(apart(chat,win),"mobile chat and party window do not overlap");assert.ok(apart(map,win),"minimap and party window do not overlap");
+    const apart=(p,q)=>!p||!q||p.x+p.width<=q.x+0.5||q.x+q.width<=p.x+0.5||p.y+p.height<=q.y+0.5||q.y+q.height<=p.y+0.5;
+    const visible=async selector=>{const node=c.page.locator(selector);return await node.isVisible()?await node.boundingBox():null;};
+    for(const [label,size]of [['portrait',{width:390,height:844}],['short',{width:568,height:320}],['landscape',{width:844,height:390}]]){
+      await c.page.setViewportSize(size);
+      for(const chatOpen of [false,true]){
+        if(chatOpen!==await c.page.locator('#lobby-chat:not(.collapsed)').isVisible())await c.page.locator('#chat-toggle').click();
+        await c.page.waitForTimeout(150);
+        const win=await visible('#town-party-window'),where=`${label} chat ${chatOpen?'open':'closed'}`;
+        assert.ok(win.x>=0&&win.y>=0&&win.x+win.width<=size.width+1&&win.y+win.height<=size.height+1,`party window inside viewport (${where})`);
+        if(chatOpen)assert.ok(apart(await visible('#lobby-chat'),win),`chat and party window do not overlap (${where})`);
+        for(const control of ['.town-actions','.town-minimap'])assert.ok(apart(await visible(control),win),`${control} and party window do not overlap (${where})`);
+        for(const target of ['#town-party-window .pw-toggle','#town-party-window .pw-member:last-child','[data-party-window="open"]']){
+          await c.page.locator(target).scrollIntoViewIfNeeded();
+          const reachable=await c.page.locator(target).evaluate(node=>{const r=node.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.bottom<=innerHeight+1&&r.top>=-1&&!!hit&&node.contains(hit);});
+          assert.ok(reachable,`${target} reachable (${where})`);
+        }
+        await c.page.screenshot({path:fileURLToPath(new URL(`party-window-${label}${chatOpen?'-chat':''}.png`,results)),animations:"disabled"});
+      }
+    }
+    await c.page.setViewportSize({width:390,height:844});
+    if(await c.page.locator('#lobby-chat:not(.collapsed)').isVisible())await c.page.locator('#chat-toggle').click();
+    await c.page.locator('#lobby-chat.collapsed').waitFor({state:'attached'});
   }
-  await c.page.screenshot({path:fileURLToPath(new URL("party-window-mobile-chat.png",results)),animations:"disabled"});
-  await c.page.locator('#chat-toggle').click();await c.page.locator('#lobby-chat.collapsed').waitFor({state:'attached'});
   report.partyWindow=true;
   await a.page.locator('[data-party-action="start"]').click();
   for(const person of people){await person.page.waitForFunction(()=>window.__partyTest.world()?.coop,null,{timeout:60000});await person.page.evaluate(()=>window.__partyTest.auto());}

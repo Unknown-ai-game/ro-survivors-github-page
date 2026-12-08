@@ -12,7 +12,7 @@ function saveCollapsed(collapsed) {
 
 // Classic party window for the south gate: members, leader and readiness at a
 // glance, collapsible to its title bar. Battle keeps its own teammate frame.
-export function mountPartyWindow({root, jobName = () => "", stageName = () => "", onOpen = () => {}, guard = () => {}}) {
+export function mountPartyWindow({root, jobName = () => "", stageName = () => "", onOpen = () => {}, guard = () => {}, chat = () => document.getElementById("lobby-chat")}) {
   let collapsed = readCollapsed(), state = {room:null, me:null, connection:"online"};
   const panel = document.createElement("aside");
   panel.id = "town-party-window"; panel.className = "ro-window"; panel.hidden = true;
@@ -76,10 +76,51 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
     try { place = text(stageName(room.trip?.stage)); } catch {}
     trip.textContent = state.connection !== "online" ? "正在連線戰鬥服務…" : place ? `目的地：${place}` : "";
     panel.dataset.connection = state.connection;
+    schedule();
   }
+
+  // The open chat moves between layouts (bottom bar on phones, top strip on
+  // touch landscape), so place the window beside it in the space left free by
+  // the top-right controls, and cap its height so the body scrolls instead of
+  // leaving the viewport.
+  const GAP = 8;
+  let frame = 0, watched = null;
+  const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule()) : null;
+  const classes = new MutationObserver(() => schedule());
+  function schedule() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); }); }
+  function watch(node) {
+    if (node === watched) return;
+    observer?.disconnect(); classes.disconnect(); watched = node;
+    if (node) { observer?.observe(node); classes.observe(node, {attributes:true, attributeFilter:["class", "style", "hidden"]}); }
+  }
+  function layout() {
+    if (panel.hidden) return;
+    panel.style.top = panel.style.bottom = panel.style.maxHeight = "";
+    const height = window.innerHeight, box = panel.getBoundingClientRect();
+    const across = rect => rect.width > 0 && rect.height > 0 && rect.left < box.right && rect.right > box.left;
+    let top = GAP;
+    for (const node of root.querySelectorAll(".town-actions, .town-minimap")) {
+      const rect = node.getBoundingClientRect();
+      if (across(rect) && rect.top < height / 2) top = Math.max(top, rect.bottom + GAP);
+    }
+    let bottom = box.bottom;
+    const node = chat(); watch(node);
+    const open = node && !node.classList.contains("collapsed") ? node.getBoundingClientRect() : null;
+    if (open && across(open) && open.top < bottom && open.bottom > top) {
+      if (bottom - open.bottom - GAP >= open.top - GAP - top) top = Math.max(top, open.bottom + GAP);
+      else { bottom = open.top - GAP; panel.style.bottom = `${Math.max(0, height - bottom)}px`; }
+    }
+    panel.style.maxHeight = `${Math.max(36, Math.floor(bottom - top))}px`;
+  }
+  window.addEventListener("resize", schedule);
+  window.visualViewport?.addEventListener("resize", schedule);
   return Object.freeze({
     update(next) { state = {...state, ...next}; render(); },
     get collapsed() { return collapsed; },
-    destroy() { panel.remove(); },
+    destroy() {
+      cancelAnimationFrame(frame); observer?.disconnect(); classes.disconnect();
+      window.removeEventListener("resize", schedule); window.visualViewport?.removeEventListener("resize", schedule);
+      panel.remove();
+    },
   });
 }

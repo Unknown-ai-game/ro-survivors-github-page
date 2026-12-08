@@ -79,7 +79,11 @@ body.in-standalone-party-battle #chat-toggle { top: auto; bottom: calc(max(12px,
 }
 
 /* Classic party window: south gate only, bottom right, collapsible to its title bar. */
-#town-party-window { position: absolute; z-index: 2; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 248px; border-radius: 8px; pointer-events: auto; color: #263b56; }
+/* standalone-party-window.js moves it clear of the open chat and top controls and caps its height. */
+#town-party-window { position: absolute; z-index: 2; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: 248px; border-radius: 8px; pointer-events: auto; color: #263b56; display: flex; flex-direction: column; }
+#town-party-window[hidden] { display: none; }
+#town-party-window .ro-title { flex: none; }
+#town-party-window .pw-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #town-party-window .ro-title { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 10px; font-size: 13px; }
 #town-party-window .ro-title::before { flex: none; margin-right: 2px; }
 #town-party-window .pw-heading { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -108,6 +112,4 @@ body.in-standalone-party-battle #chat-toggle { top: auto; bottom: calc(max(12px,
   #town-party-window { right: max(8px, env(safe-area-inset-right)); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 52px); width: min(232px, calc(100vw - 16px)); }
   #town-party-window .pw-toggle { width: 40px; height: 32px; }
   .pw-footer .ro-btn.small { min-height: 40px; }
-  /* The open mobile chat spans the bottom; move the window under the minimap. */
-  .in-south-gate-town:has(#lobby-chat:not(.collapsed)) #town-party-window { top: calc(max(8px, env(safe-area-inset-top)) + 240px); bottom: auto; }
 }
