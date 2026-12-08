@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import {
   FALCON_TALENT, FALCON_LIFT, hasFalcon, falconRole, falconAway, markFalconAway,
-  falconFlightPose, createFalconFlight,
+  falconFlightPose, createFalconFlight, perchFrame, animatePerchedFalcon, withoutFalcon,
 } from "../ro-survivors-frontend-2026-12-02/standalone-falcon.js";
 import { validateLook } from "../ro-survivors-frontend-2026-12-02/standalone-town-protocol.js";
 
@@ -33,21 +33,28 @@ test("the falcon part is the client's own sprite, covered by the import provenan
   }
 });
 
-test("the falcon part has a perched pose, the landing dives and the glide in eight directions", () => {
+test("the falcon part has the perched loop, the landing dives and the glide in eight directions", () => {
   const part = json(manifest.characters.falcon);
   assert.equal(part.palettes, 1);
-  assert.deepEqual(Object.keys(part.actions).sort(), ["glide", "idle", "land"]);
-  const { idle, land, glide } = part.actions;
-  for (const action of [idle, land, glide]) assert.equal(action.dirs.length, 8);
-  // One perched frame per direction, so it stays put whatever the body is doing.
+  assert.deepEqual(Object.keys(part.actions).sort(), ["glide", "idle", "land", "perch"]);
+  const { idle, perch, land, glide } = part.actions;
+  for (const action of [idle, perch, land, glide]) assert.equal(action.dirs.length, 8);
+  // One idle frame per direction, so the composer places it whatever the body is doing.
   assert.ok(idle.dirs.every(seq => seq.length === 1));
   assert.ok(land.dirs.every(seq => seq.length === 8));
   assert.ok(glide.dirs.every(seq => seq.length === 1));
-  for (const action of [idle, land, glide]) {
+  for (const action of [idle, perch, land, glide]) {
     for (const [frame] of action.dirs.flat()) assert.ok(part.frames[frame], `frame ${frame}`);
   }
-  // The perched bird is the landed frame of the client's landing sequence.
-  for (let dir = 0; dir < 8; dir++) assert.equal(idle.dirs[dir][0][0], land.dirs[dir][4][0]);
+  for (let dir = 0; dir < 8; dir++) {
+    // The perched bird plays the client's idle loop, turned a step toward the Hunter,
+    // and every frame of it sits at the idle frame's anchor.
+    assert.deepEqual(perch.dirs[dir].map(([frame]) => frame), land.dirs[(dir + 1) % 8].map(([frame]) => frame));
+    assert.deepEqual(perch.dirs[dir][0], idle.dirs[dir][0]);
+    for (const [, x, y] of perch.dirs[dir]) assert.deepEqual([x, y], idle.dirs[dir][0].slice(1));
+  }
+  // Placement measured on the client: the bird is beside the head, clear of the body.
+  assert.deepEqual(json("parts/falcon/import-provenance.json").falcon.shoulder[0], [33, -82]);
 });
 
 test("only Hunters who learned the Falcon tree's first talent carry a falcon", () => {
@@ -114,6 +121,32 @@ test("the perched layer hides while a flight is out and returns when it lands", 
   assert.equal(createFalconFlight(game, null, target, { Sprite, Container, dirOf: () => 0 }), null);
 });
 
+test("the perched falcon keeps flapping with the character's own clock", () => {
+  const part = json(manifest.characters.falcon);
+  const sheet = { actions: part.actions, textures: part.frames.map((_, i) => ({ id: i, defaultAnchor: { x: i, y: i } })) };
+  const seq = part.actions.perch.dirs[0].map(([frame]) => frame);
+  const delay = part.actions.perch.delay;
+  assert.equal(perchFrame(sheet, 0, 0), seq[0]);
+  assert.equal(perchFrame(sheet, 0, delay * 3 + 1), seq[3]);
+  assert.equal(perchFrame(sheet, 8, delay * seq.length), seq[0]);
+  assert.equal(perchFrame({ actions: {} }, 0, 0), null);
+  const sprite = () => ({ visible: true, texture: null, anchor: { copyFrom(a) { this.a = a; } } });
+  const sprites = new Map([["falconFront", sprite()], ["falconBack", { ...sprite(), visible: false }]]);
+  const view = { sheets: { falcon: sheet }, dir: 0, falconTime: delay * 2, sprites };
+  animatePerchedFalcon(view);
+  assert.equal(sprites.get("falconFront").texture.id, seq[2]);
+  assert.equal(sprites.get("falconBack").texture, null);
+  animatePerchedFalcon({ sheets: {}, sprites });
+});
+
+test("still pictures of the character leave the falcon out", () => {
+  const sheets = { body: 1, falcon: 2 };
+  assert.deepEqual(withoutFalcon(sheets), { body: 1, falcon: undefined });
+  assert.deepEqual(sheets, { body: 1, falcon: 2 });
+  const plain = { body: 1 };
+  assert.equal(withoutFalcon(plain), plain);
+});
+
 test("the game draws the falcon and flies it for every falcon skill", () => {
   assert.match(main, /import \{ hasFalcon as hasFalcon\$ \} from "\.\.\/standalone-falcon\.js";/);
   assert.match(main, /cart:\$E\.has\(a\.job\)\?EE\(a\.level\):void 0,falcon:hasFalcon\$\(a\)\|\|void 0\}/);
@@ -122,6 +155,10 @@ test("the game draws the falcon and flies it for every falcon skill", () => {
   assert.match(linker, /const hV=\["falconBack",[^\]]*"falconFront"\];/);
   assert.equal(linker.split('f("falconBack",t.falcon,!0)').length - 1, 1);
   assert.equal(linker.split('f("falconFront",t.falcon,!0)').length - 1, 1);
+  assert.match(linker, /this\.falconTime=\(this\.falconTime\?\?0\)\+a\*this\.speed,this\.refresh\(\)\}refresh\(\)\{const a=Pd\(/);
+  assert.match(linker, /r\.visible=!0\)\}falconPerch\$\(this\),falconAway\$\(this\)&&/);
+  assert.match(linker, /function iJ\(t,e,a,o,s,n,r,i=1\)\{const l=Pd\(withoutFalcon\$\(e\),a,o,s,0\);/);
+  assert.match(linker, /function rJ\(t,e,a\)\{t=withoutFalcon\$\(t\);/);
   // Blitz Beat, Free Falcon, Deadly Dive and Detecting.
   assert.equal(linker.split("falconFly$(").length - 1, 5);
 });

@@ -4,8 +4,8 @@ python3 scripts/build-falcon-sprite.py --source /path/to/RAGNAROK_261002-assets
 Build dependencies: Pillow and numpy. Runtime needs only the exported web assets.
 
 The client draws the falcon from data/sprite/이팩트/매 (byte-identical to 몬스터/매):
-actions 0-7 are the eight-direction landing sequence (frames 3-5 are perched),
-actions 8-15 the eight-direction glide. The part keeps the client palette and
+actions 0-7 are the eight-direction idle loop (the bird keeps flapping: wings up,
+spread, folded, spread, up) and actions 8-15 the eight-direction glide. The part keeps the client palette and
 pixel indices, like the other character parts, so it renders through the same
 loader as carts and headgear.
 """
@@ -24,14 +24,15 @@ from build_pyramid_assets import ASSETS, dump, source_metadata
 SOURCE = "data/sprite/이팩트/매"
 FOLDER = "parts/falcon"
 NAME = "falcon"
-PERCHED_FRAME = 4
-# Where the perched falcon sits, relative to the head's own origin, per RO direction
-# (0 = facing the camera, then clockwise: SW, W, NW, N, NE, E, SE). The values place the
-# bird on the Hunter's left shoulder; the head anchors make it follow the head while the
-# body walks, attacks or sits.
-SHOULDER = ((17, -60), (14, -60), (10, -61), (-12, -60), (-17, -60), (-14, -61), (-10, -61), (14, -61))
-# Head anchors of the idle pose (identical for every hair style); the part anchor
-# cancels them so the falcon is placed relative to where the head is drawn.
+# Where the falcon sits, as the position of its ACT origin relative to the character's
+# feet, per RO direction (0 = facing the camera, then clockwise: SW, W, NW, N, NE, E, SE).
+# Measured on in-game screenshots of the original client: the bird hovers beside the
+# Hunter's left shoulder, claws at about eye level (74 px above the feet) and its body
+# clear of the Hunter's (about 36 px out from the body's centre when facing the camera). The
+# other directions follow the left shoulder around the body.
+SHOULDER = ((33, -82), (24, -82), (10, -83), (-24, -82), (-33, -82), (-24, -83), (-10, -83), (24, -83))
+# In those screenshots the bird is turned a step clockwise from the Hunter, toward the head.
+FACING_STEP = 1
 HEAD_ANCHOR = {"m": ((1, -56), (-4, -57), (-6, -57), (10, -74), (11, -73), (-9, -74), (7, -56), (6, -57))}
 
 
@@ -93,10 +94,15 @@ def build(client, target):
     save_png(Image.fromarray(indices, "RGBA"), target / f"{NAME}.png", meta)
     save_png(Image.fromarray(colours.reshape(1, 256, 4), "RGBA"), target / f"{NAME}.pal.png", meta)
     head = HEAD_ANCHOR["m"]
-    perched = [[[land[d][PERCHED_FRAME], head[d][0] - SHOULDER[d][0], head[d][1] - SHOULDER[d][1]]] for d in range(8)]
+    # The idle loop of the falcon's own direction, placed on the Hunter's shoulder. Every
+    # frame shares the ACT origin, so the anchor of the first one places them all.
+    perch = [land[(d + FACING_STEP) % 8] for d in range(8)]
+    anchors = [(head[d][0] - SHOULDER[d][0], head[d][1] - SHOULDER[d][1]) for d in range(8)]
     exported = {
-        # Character-part actions: one perched frame per direction, anchored like a head.
-        "idle": {"delay": actions[0]["delay"], "dirs": perched},
+        # Character-part action: the first frame of the loop (wings raised), anchored like a head.
+        "idle": {"delay": actions[0]["delay"], "dirs": [[[perch[d][0], *anchors[d]]] for d in range(8)]},
+        # The loop the perched bird plays over the idle frame, at the same anchor.
+        "perch": {"delay": actions[0]["delay"], "dirs": [[[f, *anchors[d]] for f in perch[d]] for d in range(8)]},
         # Free-flying actions for skill effects; anchors are unused there.
         "land": {"delay": actions[0]["delay"], "dirs": [[[f, 0, 0] for f in seq] for seq in land]},
         "glide": {"delay": actions[8]["delay"], "dirs": [[[f, 0, 0] for f in seq] for seq in glide]},
@@ -104,7 +110,7 @@ def build(client, target):
     dump(target / f"{NAME}.json", {"image": f"{NAME}.png", "palette": f"{NAME}.pal.png", "palettes": 1,
                                    "frames": frames, "actions": exported})
     return {"source": SOURCE, "sourceFrames": len(frames_ix), "sourceActions": len(actions),
-            "exportedFrames": len(frames), "atlasSize": [width, height], "perchedFrame": PERCHED_FRAME}
+            "exportedFrames": len(frames), "atlasSize": [width, height], "shoulder": SHOULDER, "facingStep": FACING_STEP}
 
 
 def main():
@@ -128,8 +134,9 @@ def main():
         "installer": "RAGNAROK_261002.exe",
         "installerSHA256": "3d4202eb52b885b94b4e84b40ae5669b97d0c3649a8302f2246d0d1af0e1dc71",
         "falcon": report, "sources": list(client.used.values()), "outputs": outputs,
-        "notes": "Native SPR palette and pixel indices with ACT offsets and timing. The perched pose is the "
-                 "client's landed frame; only its shoulder placement is chosen here. No generated artwork or recoloring."})
+        "notes": "Native SPR palette and pixel indices with ACT offsets and timing. The perched bird plays the "
+                 "client's idle loop; its shoulder placement and facing were measured on in-game screenshots. "
+                 "No generated artwork or recoloring."})
     print(json.dumps(report, ensure_ascii=False))
 
 

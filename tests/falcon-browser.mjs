@@ -32,6 +32,11 @@ export async function verifyFalcon(page) {
       perched.push(view.sprites.get(dir >= 5 ? "falconBack" : "falconFront").visible);
     }
     check(perched.every(Boolean), "The perched falcon is missing in some direction");
+    // The perched bird keeps flapping: its texture changes as the character's clock runs.
+    view.dir = 0; view.refresh();
+    const front = view.sprites.get("falconFront"), frames = new Set();
+    for (let i = 0; i < 8; i++) { view.update(100); frames.add(front.texture); }
+    check(frames.size >= 4, "The perched falcon does not flap");
     for (const enemy of w.enemies) enemy.setState("dead");
     const target = w.spawnEnemy("orc_warrior", 1, false, { x: w.player.x + 220, y: w.player.y - 40 });
     target.speedMult = 0; target.hp = target.maxHp = 1e9;

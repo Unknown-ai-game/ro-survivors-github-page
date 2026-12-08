@@ -6,8 +6,9 @@ export const FALCON_JOBS = Object.freeze(["hunter"]);
 // RO directions in which the left shoulder faces away from the camera (NE, E, SE):
 // the perched bird is drawn behind the body there.
 export const FALCON_BEHIND = Object.freeze([5, 6, 7]);
-// Height of the flying bird above the ground, in sprite pixels (about the shoulder).
-export const FALCON_LIFT = 58;
+// Height of the flying bird above the ground, in sprite pixels: where it perches,
+// beside the Hunter's head (see SHOULDER in scripts/build_falcon_assets.py).
+export const FALCON_LIFT = 82;
 
 export function hasFalcon(character) {
   return FALCON_JOBS.includes(character?.job) && (character?.talents?.[FALCON_TALENT] ?? 0) > 0;
@@ -29,6 +30,36 @@ export function falconAway(view, now = performance.now()) {
   return !!view && (view.falconFlights ?? 0) > 0 && (view.falconAwayUntil ?? 0) > now;
 }
 
+// Still pictures of the character (character select, the HUD and panel portraits)
+// leave the falcon out: it lives on the moving character only, and on a still head
+// crop or a slot fitted to the bird it would cover the face or shrink the Hunter.
+export function withoutFalcon(sheets) {
+  return sheets?.falcon ? { ...sheets, falcon: undefined } : sheets;
+}
+
+// The perched bird plays the client's idle loop (it keeps flapping) over the idle frame
+// the composer placed. All frames share the ACT origin, so only the texture changes.
+// `view.falconTime` advances with the character's own clock, so it pauses with the game.
+export function perchFrame(sheet, dir, ms) {
+  const perch = sheet?.actions?.perch;
+  const seq = perch?.dirs?.[((dir % 8) + 8) % 8];
+  if (!seq?.length) return null;
+  return seq[Math.floor(Math.max(0, ms) / perch.delay) % seq.length][0];
+}
+export function animatePerchedFalcon(view) {
+  const sheet = view?.sheets?.falcon;
+  const frame = perchFrame(sheet, view?.dir ?? 0, view?.falconTime ?? 0);
+  const texture = frame == null ? null : sheet.textures?.[frame];
+  if (!texture) return;
+  for (const role of ["falconBack", "falconFront"]) {
+    const sprite = view.sprites?.get(role);
+    if (sprite?.visible && sprite.texture !== texture) {
+      sprite.texture = texture;
+      sprite.anchor.copyFrom(texture.defaultAnchor);
+    }
+  }
+}
+
 const ease = p => p < .5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
 
 // Positions of one flight at `t` ms: out to the target, `dives` short dives on it,
@@ -48,9 +79,16 @@ export function falconFlightPose(t, { from, target, home, out, stay, back, dives
   if (t < out + stay + back) {
     const p = ease((t - out - stay) / back);
     return { phase: "back", x: target.x + (home.x - target.x) * p, y: target.y + (home.y - target.y) * p,
-      lift: FALCON_LIFT - 28 + 28 * p + 40 * Math.sin(Math.PI * p), dx: home.x - target.x, dy: home.y - target.y };
+      lift: FALCON_LIFT - 28 + 28 * p + 40 * Math.sin(Math.PI * p), dx: home.x - target.x, dy: home.y - target.y, p };
   }
   return null;
+}
+
+// Where the perched bird is drawn, in the fx layer's coordinates (null outside Pixi).
+function perchPoint(game, view) {
+  const sprite = view?.sprites?.get?.(falconRole(view.dir ?? 0));
+  if (!sprite?.parent || typeof game.fxLayer?.toLocal !== "function") return null;
+  return game.fxLayer.toLocal(sprite.position, sprite.parent);
 }
 
 // A falcon flight effect in the game's fx format: `update(ms)` returns true when done.
@@ -98,6 +136,11 @@ export function createFalconFlight(game, sheet, target, deps, { out = 150, stay 
         bird.anchor.copyFrom(texture.defaultAnchor);
       }
       const at = game.screenPos(pose.x, pose.y, pose.lift);
+      if (pose.phase === "back") {
+        // Land exactly where the perched bird is drawn, beside the head.
+        const perch = perchPoint(game, view);
+        if (perch) { at.x += (perch.x - at.x) * pose.p; at.y += (perch.y - at.y) * pose.p; }
+      }
       bird.position.set(at.x, at.y);
       bird.scale.set(game.pixelScale(pose.x, pose.y));
       return false;
