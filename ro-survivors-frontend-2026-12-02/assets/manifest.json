@@ -2219,7 +2219,8 @@
     "louyang": "bgm/louyang.mp3",
     "geffen": "bgm/geffen.mp3",
     "orc_village": "bgm/orc_village.mp3",
-    "labyrinth": "bgm/labyrinth.mp3"
+    "labyrinth": "bgm/labyrinth.mp3",
+    "pyramid": "bgm/pyramid.mp3"
   },
   "maps": {
     "prt_fild08": "maps/prt_fild08/map.json",
