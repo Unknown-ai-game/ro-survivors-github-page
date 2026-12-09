@@ -52,6 +52,16 @@ window.__partyTest={
 const feedSource=await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-chat-feed.js",import.meta.url),"utf8");
 const participants=[];
 const assetCache=new Map();
+// Four real clients share one CI runner, and a cold client there has needed
+// over two minutes to load. Waits below are for conditions, never fixed sleeps.
+const LOAD_MS=240000,ONLINE_MS=60000;
+// Hold a key or the mouse until the player has really moved, rather than for a
+// fixed time: on a starved runner a short hold can cover only a few frames.
+async function holdUntilMoved(page,{press,release},from,distance=20){
+  await press();
+  try{await page.waitForFunction(({from,distance})=>Math.abs(window.__partyTest.world().player.x-from)>distance,{from,distance},{timeout:15000});}
+  finally{await release();}
+}
 const report={liveTown,fixtureFPS:15,errors:[],packetKinds:{},battleDestinations:[],sharedReceipts:[]};let browser;
 async function person(name,job,mobile=false,invitation=null){
   const loadingAt=performance.now();
@@ -83,11 +93,11 @@ async function person(name,job,mobile=false,invitation=null){
 
   if(townBus)await page.route(url,async route=>{const response=await route.fetch();const headers={...response.headers()};headers['content-security-policy']=headers['content-security-policy'].replace("connect-src 'self'",`connect-src 'self' ${townBus.address}`);await route.fulfill({response,headers});});
   await page.goto(invitation??url,{waitUntil:"domcontentloaded"});
-  await page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
+  await page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:LOAD_MS});
   await page.locator("#sp-play").click();await page.locator("#charselect:not(.hidden)").waitFor();
   await page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name,job});if(invitation)assert.equal(await page.locator(".party-invite-hint").isVisible(),true);await page.locator("#btn-town").click();
-  await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:20000});
-  await page.locator("#loading").waitFor({state:"hidden",timeout:120000});await page.locator("#town-party").waitFor();
+  await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:ONLINE_MS});
+  await page.locator("#loading").waitFor({state:"hidden",timeout:LOAD_MS});await page.locator("#town-party").waitFor();
   await page.waitForFunction(()=>Math.abs(window.__partyTest.frameLimit()-15)<0.1);
   const person={page,context,name,job,inBattle:false,receivedTownMotion:0};participants.push(person);
   personRef=person;
@@ -278,7 +288,8 @@ try{
     assert.equal(await o.locator('#town-party-window').isVisible(),true,"first tap does not leave");
     await o.screenshot({path:fileURLToPath(new URL("party-window-leave-armed.png",results)),animations:"disabled"});
     await o.waitForFunction(()=>document.querySelector('#town-party-window [data-party-window="leave"]').textContent==='退出',null,{timeout:6000});
-    await leave.click();await leave.click();
+    // Both taps in one action: two separate clicks can straddle the 4 s disarm on a slow runner.
+    await leave.dblclick();
     await o.locator('#town-party-window').waitFor({state:'hidden'});
     assert.equal((await o.locator('#town-party').textContent()).trim(),'組隊');
     report.partyWindowLeave=true;
@@ -330,7 +341,7 @@ try{
   for(const person of people)await person.page.waitForFunction(({nid,hp})=>window.__partyTest.world().enemies.some(e=>e.nid===nid&&e.hp<hp),boss);
   report.sharedMonstersAndReplicaDamage=true;
   const moverId=await a.page.evaluate(()=>window.__partyTest.world().coop.me),before=await a.page.evaluate(()=>window.__partyTest.world().player.x);
-  await a.page.keyboard.down("ArrowRight");await a.page.waitForTimeout(350);await a.page.keyboard.up("ArrowRight");
+  await holdUntilMoved(a.page,{press:()=>a.page.keyboard.down("ArrowRight"),release:()=>a.page.keyboard.up("ArrowRight")},before);
   const pose=await a.page.evaluate(()=>({x:window.__partyTest.world().player.x,y:window.__partyTest.world().player.y}));assert.ok(Math.abs(pose.x-before)>20);
   for(const person of [b,c])await person.page.waitForFunction(({id,pose})=>{const mate=window.__partyTest.world().coop.mates.get(id);return mate&&Math.hypot(mate.avatar.x-pose.x,mate.avatar.y-pose.y)<8;},{id:moverId,pose});
   report.sharedMovement=true;
@@ -352,9 +363,19 @@ try{
     await c.page.screenshot({path:fileURLToPath(new URL(`party-combat-${label}.png`,results)),animations:'disabled'});
   }
   await c.page.setViewportSize({width:390,height:844});
+  // A wide mouse desktop keeps the chat at the bottom left; a narrower one lifts it over the skill bar.
+  for(const size of [{width:1280,height:900},{width:1024,height:768}]){
+    await a.page.setViewportSize(size);await a.page.waitForTimeout(200);
+    const box=await a.page.locator('#lobby-chat').boundingBox(),skills=await a.page.locator('#skillbar').boundingBox();
+    assert.ok(box.x+box.width<=skills.x||box.x>=skills.x+skills.width||box.y+box.height<=skills.y,`desktop chat clears the skill bar at ${size.width}px`);
+    if(size.width>=1120)assert.ok(size.height-(box.y+box.height)<40,"a wide desktop keeps the chat at the bottom");
+  }
+  await a.page.setViewportSize({width:1280,height:900});
   // Remove fixture threats through the real host kill path before testing rescue.
   host=await hostOf(people);await host.page.evaluate(()=>{const w=window.__partyTest.world();for(const e of [...w.enemies])if(!e.dead){e.hp=0;w.killEnemy(e);}for(const p of w.pickups)p.dead=true;});
-  for(const person of people)await person.page.evaluate(()=>{window.__partyTest.world().autoPick=false;});
+  // The party picker's countdown is wall-clock time (10 s at normal pace). The
+  // checks below take longer than that on a slow runner, so lengthen it for them.
+  const pickPace=await Promise.all(people.map(person=>person.page.evaluate(()=>{const w=window.__partyTest.world(),pace=w.difficulty.pick;w.autoPick=false;w.difficulty.pick=12;return pace;})));
   await host.page.evaluate(()=>{const w=window.__partyTest.world();w.gainExp((w.expNext-w.exp+0.1)/w.coop.expMult(w.stats.expMult));});
   for(const person of people)await person.page.waitForFunction(()=>window.__partyTest.world().state==="levelup");
   // Choosing never pauses a party battle: the picker's own clock keeps running,
@@ -388,12 +409,13 @@ try{
   // While still choosing, a desktop player moves with the keyboard and with mouse hold-to-move.
   const bX=()=>b.page.evaluate(()=>window.__partyTest.world().player.x);
   let beforeMove=await bX();
-  await b.page.keyboard.down("ArrowRight");await b.page.waitForTimeout(350);await b.page.keyboard.up("ArrowRight");
+  await holdUntilMoved(b.page,{press:()=>b.page.keyboard.down("ArrowRight"),release:()=>b.page.keyboard.up("ArrowRight")},beforeMove);
   assert.ok(await bX()-beforeMove>20,"keyboard moves while choosing");
   const ground={x:1100,y:450};
   assert.equal(await b.page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.tagName,ground),"CANVAS");
   beforeMove=await bX();
-  await b.page.mouse.move(ground.x,ground.y);await b.page.mouse.down();await b.page.waitForTimeout(600);await b.page.mouse.up();
+  await b.page.mouse.move(ground.x,ground.y);
+  await holdUntilMoved(b.page,{press:()=>b.page.mouse.down(),release:()=>b.page.mouse.up()},beforeMove);
   assert.ok(await bX()-beforeMove>20,"mouse hold-to-move works while choosing");
   assert.equal(await b.page.evaluate(()=>window.__partyTest.world().state),"levelup");
   report.movesWhileChoosing=true;
@@ -406,14 +428,19 @@ try{
   const held={...stick,x:stick.x+72};
   await c.page.waitForFunction(x=>window.__partyTest.world().player.x>x+20,phonePicker.x);
   assert.equal(await c.page.evaluate(()=>window.__partyTest.world().state),"levelup");
-  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[held,{x:phonePicker.card.x,y:phonePicker.card.y,id:1}]});
+  const cardTouch={x:phonePicker.card.x,y:phonePicker.card.y,id:1};
+  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[held,cardTouch]});
   await c.page.waitForTimeout(60);
-  await touch.send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[held]});
+  // Lift only the card finger (touchEnd lists the points that end); the joystick
+  // finger stays down. The picker answers on pointerup, so the card must really
+  // be released: before, the pick here only came from the countdown running out.
+  await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[cardTouch]});
   await c.page.waitForFunction(()=>window.__partyTest.world().state==="playing");
   await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
   report.secondFingerPicksWhileSteering=true;
   await b.page.evaluate(()=>window.__partyTest.choose());await b.page.waitForTimeout(100);
   for(const person of people)await person.page.waitForFunction(()=>window.__partyTest.world().state==="playing");
+  for(const [index,person] of people.entries())await person.page.evaluate(pace=>{const w=window.__partyTest.world();if(pace===undefined)delete w.difficulty.pick;else w.difficulty.pick=pace;},pickPace[index]);
   report.coordinatedLevelChoices=true;
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.hp=Math.max(1,w.stats.maxHp/2);});
   const beforeHealing=await Promise.all(people.map(person=>person.page.evaluate(()=>window.__partyTest.world().hp)));
@@ -524,10 +551,10 @@ try{
   const savedSlot=()=>a.page.evaluate(()=>JSON.parse(sessionStorage.getItem("ro-party-session")??"null")?.mid);
   const leaderSlot=await savedSlot();assert.equal(typeof leaderSlot,"number");
   await a.page.reload({waitUntil:"domcontentloaded"});
-  await a.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
+  await a.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:LOAD_MS});
   await a.page.locator("#sp-play").click();await a.page.locator("#charselect:not(.hidden)").waitFor();
   await a.page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name:a.name,job:a.job});await a.page.locator("#btn-town").click();
-  await a.page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:20000});await a.page.locator("#loading").waitFor({state:"hidden",timeout:120000});
+  await a.page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:ONLINE_MS});await a.page.locator("#loading").waitFor({state:"hidden",timeout:LOAD_MS});
   for(const person of people)await person.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-heading')?.textContent==='組隊 3/3',null,{timeout:20000});
   assert.equal(await savedSlot(),leaderSlot,"the reloaded page reuses its slot");
   report.reloadKeepsPartySlot=true;console.log("Reload keeps the party slot passed");
@@ -541,7 +568,7 @@ try{
   const dropped=people.find(person=>person!==a);
   await dropped.page.reload({waitUntil:"domcontentloaded"});
   for(const person of people.filter(person=>person!==dropped))await person.page.waitForFunction(()=>window.__partyTest.world().coop.mates.size===1,null,{timeout:20000});
-  await dropped.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
+  await dropped.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:LOAD_MS});
   await dropped.page.locator("#sp-play").click();await dropped.page.locator("#charselect:not(.hidden)").waitFor();
   await dropped.page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name:dropped.name,job:dropped.job});await dropped.page.locator("#btn-town").click();
   await dropped.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.standaloneParty&&w.coop?.started&&w.coop.mates.size===2&&w.state==="playing";},null,{timeout:60000});
@@ -552,10 +579,10 @@ try{
   // battle that is still running, and accepting it goes back through the south gate.
   await dropped.page.reload({waitUntil:"domcontentloaded"});
   for(const person of people.filter(person=>person!==dropped))await person.page.waitForFunction(()=>window.__partyTest.world().coop.mates.size===1,null,{timeout:20000});
-  await dropped.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:120000});
+  await dropped.page.waitForFunction(()=>window.__partyTest&&!document.querySelector("#sp-play").disabled,null,{timeout:LOAD_MS});
   await dropped.page.locator("#sp-play").click();await dropped.page.locator("#charselect:not(.hidden)").waitFor();
   await dropped.page.evaluate(({name,job})=>window.__partyTest.make(name,job),{name:dropped.name,job:dropped.job});await dropped.page.locator("#btn-play").click();
-  await dropped.page.locator("#npc-dialog:not(.hidden) #npc-name",{hasText:"組隊戰鬥"}).waitFor({timeout:120000});
+  await dropped.page.locator("#npc-dialog:not(.hidden) #npc-name",{hasText:"組隊戰鬥"}).waitFor({timeout:LOAD_MS});
   await dropped.page.locator("#npc-options button",{hasText:"回到戰鬥"}).click();
   await dropped.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.standaloneParty&&w.coop?.started&&w.coop.mates.size===2&&w.state==="playing";},null,{timeout:60000});
   for(const person of people)await person.page.waitForFunction(()=>{const w=window.__partyTest.world();return w.coop.mates.size===2&&w.state!=="over";},null,{timeout:20000});
