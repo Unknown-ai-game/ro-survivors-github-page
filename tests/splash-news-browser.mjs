@@ -169,8 +169,8 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" }); await ready(page);
   assert.ok(await page.locator(".sp-today-body").evaluate(node => node.scrollHeight > node.clientHeight));
   await page.locator(".sp-today-body").focus(); await page.keyboard.press("End");
-  await page.waitForTimeout(100);
-  assert.ok(await page.locator(".sp-today-body").evaluate(node => node.scrollTop > 0));
+  // Wait for the scroll itself: a slow CI runner can take longer than a fixed 100 ms.
+  await page.waitForFunction(() => document.querySelector(".sp-today-body").scrollTop > 0, null, { timeout: 5000 });
   report.longContentScrollsByKeyboard = true;
   for (const failure of ["missing", "empty"]) {
     mode = failure; await page.reload({ waitUntil: "domcontentloaded" }); await ready(page);
