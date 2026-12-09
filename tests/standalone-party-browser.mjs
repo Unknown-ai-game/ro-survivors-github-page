@@ -348,9 +348,11 @@ try{
   report.mobileBattleGeometry=await c.page.evaluate(()=>{
     const rect=id=>{const r=document.getElementById(id).getBoundingClientRect();return{x:r.x,y:r.y,right:r.right,bottom:r.bottom};};
     const input=document.querySelector("#chat-input"),style=getComputedStyle(input);
-    return{chat:rect("lobby-chat"),skills:rect("skillbar"),inputHeight:input.getBoundingClientRect().height,focusRule:[...document.styleSheets].filter(s=>s.href?.endsWith("standalone-party.css")).some(s=>[...s.cssRules].some(r=>r.selectorText?.includes(":focus-visible")))};
+    return{chat:rect("lobby-chat"),skills:rect("skillbar"),toggle:rect("chat-toggle"),inputHeight:input.getBoundingClientRect().height,focusRule:[...document.styleSheets].filter(s=>s.href?.endsWith("standalone-party.css")).some(s=>[...s.cssRules].some(r=>r.selectorText?.includes(":focus-visible")))};
   });
   assert.ok(report.mobileBattleGeometry.chat.bottom<=report.mobileBattleGeometry.skills.y,"chat must clear the skill bar");
+  // The chat toggle keeps the bottom-left corner, under the lifted chat and beside the skill bar.
+  {const {toggle,chat,skills}=report.mobileBattleGeometry;assert.ok(toggle.y>=chat.bottom-1&&toggle.right<=skills.x&&toggle.x<=16,"chat toggle sits bottom left under the chat");}
   assert.ok(report.mobileBattleGeometry.inputHeight>=42);
   assert.equal(report.mobileBattleGeometry.focusRule,true);
   await a.page.screenshot({path:fileURLToPath(new URL("party-combat-desktop.png",results)),animations:"disabled"});

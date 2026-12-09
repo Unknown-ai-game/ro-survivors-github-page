@@ -81,7 +81,10 @@ body.in-standalone-party-battle #chat-channel,
 body.in-standalone-party-battle #chat-emote { min-height: 42px; }
 body.in-standalone-party-battle #chat-input::placeholder { color: #52667b; }
 body.in-standalone-party-battle #chat-input:focus-visible { outline: 2px solid #385da5; outline-offset: 2px; }
-body.in-standalone-party-battle #chat-toggle { top: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--party-chat-lift) + var(--party-chat-height, 70px) + 8px + var(--kb, 0px)); }
+/* Where the chat is lifted, the toggle keeps the bottom-left corner under it.
+   A wide desktop has the chat in that corner, so the toggle stacks above it. */
+body.in-standalone-party-battle #chat-toggle { top: auto; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 82px); }
+@media (min-width: 1120px) { html:not(.touch) body.in-standalone-party-battle #chat-toggle { bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--party-chat-height, 70px) + 8px + var(--kb, 0px)); } }
 /* Party battles keep running while a player picks cards, skills or a deity.
    The picker becomes a compact row under the top HUD with no backdrop, and only
    its buttons take input: a thumb can keep steering anywhere else while another
