@@ -5944,7 +5944,7 @@ window.addEventListener("ro-perf-toggle",()=>{
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
 function openSpecialDungeons(a){
   const g=document.getElementById.bind(document),arena=pt[Ou],bosses=arena.bosses,count=bosses.length,cost=(arena.arena==null?void 0:arena.arena.chestCost)??1,
-    face=(bosses.find(b=>b.id==="baphomet")??bosses[bosses.length-1]).id,claimed=specialDungeonPrizeClaimed(),
+    claimed=specialDungeonPrizeClaimed(),
     state=claimed?{cls:"cleared",text:`✓ ${d("Superado")}`}:{cls:"open",text:d("Disponible")},
     art=new URL(`assets/stages/${(arena.arena==null?void 0:arena.arena.theme)??"prontera"}.jpg`,document.baseURI).href,
     party=!!(ce!=null&&ce.inParty());
@@ -5954,14 +5954,16 @@ function openSpecialDungeons(a){
     sec=(title,body)=>`<div class="stg-sec"><div class="box-title">${title}</div>${body}</div>`;
   g("sd-title").textContent=specialDungeonNpcName();
   g("sd-note").textContent=S("Elige una mazmorra especial","Choose a special dungeon","選擇要挑戰的特殊副本","Escolha uma masmorra especial","挑戦する特殊ダンジョンを選択");
-  const faceImg=Tt(face);
-  g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0"><span class="stg-face">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button>`;
-  const bigFace=Tt(face,2),prize=`<div class="sd-prize"><span class="stg-loot card" title="${jo(jt(4147))}"><img src="${Ca(4147)}" alt=""></span><span>${isStandaloneGame()?S("si caen todos los jefes, una Baphomet Card [Premio] directa a tus cartas (una por partida guardada).","if every boss falls, a Baphomet Card [Prize] goes straight to your cards (one per save).","擊敗所有頭目後，Baphomet Card [獎品] 直接放入你的卡片（每個存檔一次）。","se todos os chefes caírem, uma Carta Bafomé [Prêmio] vai direto para as suas cartas (uma por save).","全てのボスを倒すと、Baphomet Card [賞品] がカードに直接届く(セーブごとに1回)。"):d("si caen todos los jefes, una Baphomet Card [Premio] por el Cartero a cada jugador (una por cuenta).")}${claimed?`<small class="sd-claimed">${S("Ya conseguido en esta partida guardada.","Already earned on this save.","此存檔已領取。","Já obtido neste save.","このセーブでは受け取り済み。")}</small>`:""}</span></div>`;
+  // The challenge's picture is its prize, the Baphomet Card: Baphomet is not
+  // one of its bosses, and the last boss in the list is just Dragon Fly.
+  const faceImg=Ca(4147);
+  g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0"><span class="stg-face card">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button>`;
+  const bigFace=faceImg,prize=`<div class="sd-prize"><span class="stg-loot card" title="${jo(jt(4147))}"><img src="${Ca(4147)}" alt=""></span><span>${isStandaloneGame()?S("si caen todos los jefes, una Baphomet Card [Premio] directa a tus cartas (una por partida guardada).","if every boss falls, a Baphomet Card [Prize] goes straight to your cards (one per save).","擊敗所有頭目後，Baphomet Card [獎品] 直接放入你的卡片（每個存檔一次）。","se todos os chefes caírem, uma Carta Bafomé [Prêmio] vai direto para as suas cartas (uma por save).","全てのボスを倒すと、Baphomet Card [賞品] がカードに直接届く(セーブごとに1回)。"):d("si caen todos los jefes, una Baphomet Card [Premio] por el Cartero a cada jugador (una por cuenta).")}${claimed?`<small class="sd-claimed">${S("Ya conseguido en esta partida guardada.","Already earned on this save.","此存檔已領取。","Já obtido neste save.","このセーブでは受け取り済み。")}</small>`:""}</span></div>`;
   g("sd-detail").innerHTML=`
     <div class="stg-banner" style="--art:url('${art}')">
       <span class="stg-banner-lv">${d("Jefes")} ${count}</span>
       <span class="stg-banner-state ${state.cls}">${state.text}</span>
-      <span class="stg-banner-mvp" data-mvp="${face}">${bigFace?`<img src="${bigFace}" alt="">`:""}</span>
+      <span class="stg-banner-mvp card">${bigFace?`<img src="${bigFace}" alt="">`:""}</span>
       <div class="stg-banner-text"><b>${d("Desafío de Ms008")}</b><small>${d("Ms008 te reta a vencer a todos los jefes de Midgard a la vez.")}</small></div>
     </div>
     ${sec(S("Reglas","Rules","挑戰規則","Regras","ルール"),`<ul class="sd-rules">
