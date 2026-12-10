@@ -134,7 +134,10 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
         break;
       case "loot": if(runJoined)callbacks?.loot?.(message.d);break;
       case "chat": if(callbacks)callbacks.chat(message);else onChat(message);break;
-      case "error": onError(message.error);break;
+      // During a host handoff the old host's last host-only packet can reach the
+      // server after the change. The server drops it and runHost follows, so
+      // nothing failed: do not tell the player the connection has a problem.
+      case "error": if(message.error!=="host_only")onError(message.error);break;
     }
   }
   function connect(){
