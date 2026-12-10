@@ -49,6 +49,8 @@ window.__partyTest={
  choose(){const choice=W.hand?.level?.[0];if(choice){rf();W.choose(choice);}},
  end(win){W.events.onGameOver(win);}
 };`;
+// The client hooks below are plain text replacements: fail loudly if one stops matching.
+for(const hook of ['case "error": if(message.error!=="host_only")onError(message.error);break;','const ws=new WebSocketImpl(socketURL.href);socket=ws;','function connect(){'])assert.ok(clientSource.includes(hook),`party client hook no longer matches: ${hook}`);
 const feedSource=await readFile(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-chat-feed.js",import.meta.url),"utf8");
 const participants=[];
 const assetCache=new Map();
@@ -72,9 +74,12 @@ async function person(name,job,mobile=false,invitation=null){
   page.on("console",message=>{if(message.type()==="error"&&!/Content Security Policy|Service Worker|service worker:|Failed to load resource/.test(message.text()))console.error(name,message.text().slice(0,500));});
   page.on("pageerror",error=>{report.errors.push(error.message);console.error(name,error.stack);});
   page.on("websocket",socket=>socket.on("framesent",frame=>{try{const packet=JSON.parse(frame.payload);if(packet.t==="loot")report.sharedReceipts.push(packet.d);if(packet.t==="run"){report.packetKinds[packet.d.k]=(report.packetKinds[packet.d.k]??0)+1;if(!report.battleDestinations.includes(socket.url()))report.battleDestinations.push(socket.url());}}catch{}}).on("framereceived",frame=>{try{const raw=JSON.parse(frame.payload),message=Array.isArray(raw)?raw[4]?.payload:raw.payload;if(personRef?.inBattle&&message?.kind==='motion'&&message.payload?.seq>=9000)personRef.receivedTownMotion++;}catch{}}));
+  // CI renders four WebGL clients in software on one runner. Low resolution and
+  // effects (the game's own graphics settings) keep every frame cheap there.
+  await page.addInitScript(()=>{localStorage.setItem("ro-survivors:settings",JSON.stringify({resolution:"low",fxQuality:"low",weatherFx:false}));});
   await page.addInitScript(()=>{window.__partyErrors=[];Object.defineProperty(navigator,"share",{value:undefined});Object.defineProperty(navigator,"clipboard",{value:{writeText:async value=>{window.__copiedPartyInvite=value;}}});});
   await page.route("**/build/main-B5fPZH1M.js",r=>r.fulfill({contentType:"text/javascript",body:main+hook}));
-  await page.route("**/standalone-party-client.js",r=>r.fulfill({contentType:"text/javascript",body:clientSource.replace('case "error": onError(message.error);break;','case "error": window.__partyErrors.push(message.error);onError(message.error);break;').replace('const ws=new WebSocketImpl(socketURL.href);socket=ws;','const ws=new WebSocketImpl(socketURL.href);socket=ws;window.__partyTestSocket=ws;').replace('function connect(){','function connect(){if(window.__holdPartyReconnect)return;')}));
+  await page.route("**/standalone-party-client.js",r=>r.fulfill({contentType:"text/javascript",body:clientSource.replace('case "error": if(message.error!=="host_only")onError(message.error);break;','case "error": if(message.error!=="host_only"){window.__partyErrors.push(message.error);onError(message.error);}break;').replace('const ws=new WebSocketImpl(socketURL.href);socket=ws;','const ws=new WebSocketImpl(socketURL.href);socket=ws;window.__partyTestSocket=ws;').replace('function connect(){','function connect(){if(window.__holdPartyReconnect)return;')}));
   await page.route("**/standalone-town-chat-feed.js",r=>r.fulfill({contentType:"text/javascript",body:feedSource.replace("staleMs=30000","staleMs=3000")}));
   await page.route("**/standalone-town-config.json",r=>r.fulfill({json:town}));
   if(townBus)await page.route("**/vendor/supabase-client.js",r=>r.fulfill({contentType:"text/javascript",body:townBus.vendorSource}));
@@ -325,6 +330,8 @@ try{
   report.partyChatUsesBattleService=true;
   await runPartyPublicChatChecks({people,observer,legacy:legacyProbe,report,results,
     stopRelay:async()=>chatRelay.close(),startRelay:async()=>{chatRelay=await createTownChatRelay(relayOptions);}});
+  // The south-gate observer is done; stop rendering its town for the rest of the run.
+  await observer.context.close();participants.splice(participants.indexOf(observer),1);
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.spawn=()=>{};for(const weapon of w.weapons)weapon.timer=99999;});
   await runPartyHealingChecks(people,report);
   // Weapons are off and an MVP is spawned next, so on a slow runner the boss and
@@ -442,7 +449,8 @@ try{
   report.secondFingerPicksWhileSteering=true;
   await b.page.evaluate(()=>window.__partyTest.choose());await b.page.waitForTimeout(100);
   for(const person of people)await person.page.waitForFunction(()=>window.__partyTest.world().state==="playing");
-  for(const [index,person] of people.entries())await person.page.evaluate(pace=>{const w=window.__partyTest.world();if(pace===undefined)delete w.difficulty.pick;else w.difficulty.pick=pace;},pickPace[index]);
+  // Later kills can level the party up again; let those picks settle themselves.
+  for(const [index,person] of people.entries())await person.page.evaluate(pace=>{const w=window.__partyTest.world();if(pace===undefined)delete w.difficulty.pick;else w.difficulty.pick=pace;w.autoPick=true;},pickPace[index]);
   report.coordinatedLevelChoices=true;
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.hp=Math.max(1,w.stats.maxHp/2);});
   const beforeHealing=await Promise.all(people.map(person=>person.page.evaluate(()=>window.__partyTest.world().hp)));
@@ -507,17 +515,25 @@ try{
   const inventories=await Promise.all(people.map(person=>person.page.evaluate(()=>window.__partyTest.character().inventory.length)));
   // Catalog bindings are module-scoped; expose only the two fixture IDs through the existing test hook.
   const lootCatalog=await host.page.evaluate(()=>window.__partyTest.lootCatalog());
-  for(const [kind,id] of [['loot',1101],['card',lootCatalog.card],['egg',lootCatalog.egg]]){
+  // Feed entries fade after a few seconds, so count each one as it arrives
+  // rather than expecting all three on screen at once.
+  for(const person of people)await person.page.evaluate(()=>{
+    window.__partyLootSeen=0;
+    new MutationObserver(records=>{for(const record of records)for(const node of record.addedNodes)if(node.classList?.contains("party-loot"))window.__partyLootSeen++;}).observe(document.getElementById("hud"),{childList:true,subtree:true});
+  });
+  for(const [index,[kind,id]] of [['loot',1101],['card',lootCatalog.card],['egg',lootCatalog.egg]].entries()){
     await host.page.evaluate(({kind,id})=>window.__partyTest.world().coop.lootRoll(kind,id,0),{kind,id});
     // Shared drops land in the top-right feed without pausing anyone.
     for(const person of people){
-      await person.page.locator('#party-loot-feed .party-loot').first().waitFor();
+      await person.page.waitForFunction(count=>window.__partyLootSeen>=count,index+1);
+      // A level-up from the earlier boss kill is not a loot pause: let auto pick settle it.
+      await person.page.waitForFunction(()=>window.__partyTest.world().state!=="levelup",null,{timeout:15000});
       assert.equal(await person.page.locator('#drop-reveal:not(.hidden)').count(),0);
       assert.equal(await person.page.evaluate(()=>window.__partyTest.world().state),'playing');
       assert.equal(await person.page.evaluate(()=>window.__partyTest.world().coop.busy),false);
     }
   }
-  for(const person of people)assert.equal(await person.page.locator('#party-loot-feed .party-loot').count(),3);
+  for(const person of people)assert.equal(await person.page.evaluate(()=>window.__partyLootSeen),3);
   report.sharedLootCornerFeed=true;
   const receipt=report.sharedReceipts.find(item=>item.kind==='loot');
   await host.page.evaluate(loot=>window.__partyTest.world().coop.link.shareLoot(loot),receipt);await host.page.waitForTimeout(150);
