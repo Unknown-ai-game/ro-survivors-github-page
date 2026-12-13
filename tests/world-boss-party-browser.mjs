@@ -14,6 +14,7 @@ import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 import {createPartyServer} from "../server/party-server.mjs";
 import {createWorldBoss} from "../server/world-boss.mjs";
+import {WORLD_BOSS_POINTS_PER_BAR as BAR,WORLD_BOSS_BURROW_BONUS as BONUS} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import {createTownChatRelay} from "../server/town-chat-relay.mjs";
 import {createChatIdentity} from "../ro-survivors-frontend-2026-12-02/standalone-town-chat-protocol.js";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
@@ -138,21 +139,22 @@ try{
   await run(mate,()=>{const m=window.__wbParty.maya();m.hp-=m.maxHp*.2;});
   const name={[host.name]:"host",[mate.name]:"mate"};
   const points=()=>Object.fromEntries((boss.view().event.top??[]).map(row=>[name[row.name],row.points]));
-  for(let i=0;i<80&&!(points().host>=290&&points().mate>=190);i++)await new Promise(r=>setTimeout(r,250));
+  // Points follow the conversion (BAR per whole bar); the view floors them, so allow a point.
+  for(let i=0;i<80&&!(points().host>=.3*BAR-1&&points().mate>=.2*BAR-1);i++)await new Promise(r=>setTimeout(r,250));
   report.points=points();
-  assert.ok(Math.abs(report.points.host-300)<=15&&Math.abs(report.points.mate-200)<=15,"each scores their own damage: "+JSON.stringify(report.points));
+  assert.ok(Math.abs(report.points.host-.3*BAR)<=Math.max(1,.015*BAR)&&Math.abs(report.points.mate-.2*BAR)<=Math.max(1,.015*BAR),"each scores their own damage: "+JSON.stringify(report.points));
 
   // The host empties her bar: she burrows and comes back full on both copies, and
   // each of the two gets half of the burrow bonus.
   const before=await Promise.all([host,mate].map(p=>run(p,()=>window.__wbParty.run().earned)));
   // Emptying it is also the host's own damage: what was left of her bar.
-  const rest=await run(host,()=>{const m=window.__wbParty.maya();return (m.hp-1)/m.maxHp*1000;});
+  const rest=await run(host,()=>{const m=window.__wbParty.maya();return (m.hp-1)/m.maxHp;});
   await run(host,()=>{const m=window.__wbParty.maya();m.hp=0;});
   await mate.page.waitForFunction(()=>{const m=window.__wbParty.maya();return m&&m.hp>m.maxHp*.9;},null,{timeout:15000});
   await new Promise(r=>setTimeout(r,500));
   const after=await Promise.all([host,mate].map(p=>run(p,()=>window.__wbParty.run().earned)));
-  report.burrowBonus=[Math.round(after[0]-before[0]-rest),Math.round(after[1]-before[1])];
-  assert.ok(report.burrowBonus.every(bonus=>Math.abs(bonus-100)<=5),"the party shares the burrow bonus: "+JSON.stringify({bonus:report.burrowBonus,rest}));
+  report.burrowBonus=[after[0]-before[0]-rest*BAR,after[1]-before[1]].map(n=>Math.round(n*100)/100);
+  assert.ok(report.burrowBonus.every(bonus=>Math.abs(bonus-BONUS/2)<=BONUS*.025+.01),"the party shares the burrow bonus: "+JSON.stringify({bonus:report.burrowBonus,rest}));
   for(let i=0;i<40&&!boss.view().event.feed.some(e=>e.type==="burrow");i++)await new Promise(r=>setTimeout(r,250));
   report.feed=boss.view().event.feed.map(e=>`${e.type}:${e.name??""}`);
   assert.ok(report.feed.includes(`burrow:${host.name}`),"the host's burrow reaches the feed: "+JSON.stringify(report.feed));

@@ -33,7 +33,8 @@ test("events open at 12:30 and 21:00 Taiwan time for an hour", () => {
 
 test("phases, points and the next pool follow the design", () => {
   assert.deepEqual([1, .67, .66, .34, .33, 0].map(worldBossPhase), [1, 1, 2, 2, 3, 3]);
-  assert.equal(worldBossPoints(500, 1000), 500);
+  // Test conversion: a whole bar is 10 points (half a bar, 5).
+  assert.equal(worldBossPoints(500, 1000), 5);
   assert.equal(worldBossPoints(-5, 1000), 0);
   assert.equal(nextWorldBossPool(100000, { result: "defeated", minutes: 20, share: 0 }), 125000);
   assert.equal(nextWorldBossPool(100000, { result: "defeated", minutes: 45, share: 0 }), 100000);
@@ -283,11 +284,11 @@ test("the event feed tells everyone who joined, who made her burrow, the phases,
   const boss = createWorldBoss({ now: () => at, firstPool: 3000 });
   boss.report(report(PID, "run-0001", 1, 100, "甲"));
   // A burrow needs at least the burrow bonus in accepted points.
-  boss.report({ ...report(OTHER, "run-0002", 1, 50, "乙"), burrows: 2 });
+  boss.report({ ...report(OTHER, "run-0002", 1, 1, "乙"), burrows: 2 });
   at += 10000;
   boss.report({ ...report(OTHER, "run-0002", 2, 1200, "乙"), burrows: 1 });
   const types = view => view.event.feed.map(entry => entry.type);
-  // 3000 → 2700 (乙's own 300 counts in full, the rest at a quarter): still phase one.
+  // 3000 → about 2750 (乙's own 300 counts in full, the rest at a quarter): still phase one.
   assert.deepEqual(types(boss.view()), ["join", "join", "burrow"]);
   const burrow = boss.view(KEY).event.feed.at(-1);
   assert.deepEqual({ name: burrow.name, count: burrow.count, mine: burrow.mine }, { name: "乙", count: 1, mine: false });

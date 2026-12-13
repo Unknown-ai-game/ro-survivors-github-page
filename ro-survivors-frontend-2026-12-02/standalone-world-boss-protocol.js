@@ -4,14 +4,16 @@
 // Design: docs/world-boss-design.md.
 
 // Taking a whole bar off your own queen is 1000 points, whatever her HP.
-export const WORLD_BOSS_POINTS_PER_BAR = 1000;
+// Test conversion (1/100 of the original 1000 per bar and 200 per burrow) while
+// the service's pool stays small: the pool lasts about 100 times longer.
+export const WORLD_BOSS_POINTS_PER_BAR = 10;
 // When her bar empties she burrows, comes back at full HP, and this is added.
-export const WORLD_BOSS_BURROW_BONUS = 200;
+export const WORLD_BOSS_BURROW_BONUS = 2;
 // Points one player may add per second of real time, across all their tabs and
 // runs, plus a small reserve (five seconds and two burrows). Above that a report is
 // cut, not refused: no anti-cheat beyond plausibility.
 export const WORLD_BOSS_MAX_POINTS_PER_SEC = 120;
-export const WORLD_BOSS_RESERVE = 5 * 120 + 2 * 200;
+export const WORLD_BOSS_RESERVE = 1000;
 // Soft ceiling per player and event: up to this share of the pool counts in full;
 // beyond it a player's points still rank but take only this rate off the pool. One
 // very strong player cannot finish the queen alone; a small group still can.
