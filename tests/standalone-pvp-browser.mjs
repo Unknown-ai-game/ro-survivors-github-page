@@ -108,7 +108,10 @@ try{
    report.checks.push('configuration remains available while the room creation request is pending');
   }
   else{
-   const code=[...app.rooms.keys()][0];await page.locator('.party-more summary').click();await page.locator('#party-room-code').fill(code);await page.locator('[data-party-action="join"]').click();
+   const code=[...app.rooms.keys()][0],join=page.locator('[data-party-action="join"]');
+   await page.locator('.party-more summary').click();
+   // Expanding the panel replaces the input when the Join action appears.
+   await join.waitFor();await page.locator('#party-room-code').fill(code);await join.click();
    try{await page.locator('.party-members').waitFor({timeout:10000});}catch(error){console.error('Join failed',index,[...app.rooms.values()].map(r=>({phase:r.phase,members:[...r.members.values()].map(m=>({mid:m.mid,name:m.profile.name}))})),await page.locator('#npc-text').innerText());await page.screenshot({animations:'disabled',path:fileURLToPath(new URL('pvp-join-failure.png',results))});throw error;}
   }
   if(index===0)await verifyBuildEditor(page);
@@ -189,33 +192,35 @@ try{
   const diagnostics={server:{phase:room.phase,state:room.pvp.view(),members:[...room.members.values()].map(m=>({mid:m.mid,host:room.hosts[m.team],running:m.running,ws:m.ws?.readyState,lastSeen:m.lastSeenAt}))},clients:await Promise.all(pages.map(page=>page.evaluate(()=>{const g=window.__pvpTest.world(),l=window.__pvpTest.launch();return {state:g.state,me:g.coop.me,host:g.coop.host,online:l.client.online,closed:l.client.closed,started:l.started,configuring:l.configuring,remaining:g.pvp.remaining(),kills:g.kills,visibility:document.visibilityState,runtime:window.__pvpRuntime?.(),currentController:window.__pvpTest.controller()===g.coop};})))};console.error(JSON.stringify(diagnostics,null,2));report.diagnostics=diagnostics;
  }
  assert.equal(room.pvp.view().teams[0].kills,10);
- const extraCount=page=>page.evaluate(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra&&!e.killed&&!e.dead).length);
+ const extraCount=page=>page.evaluate(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers&&!e.killed&&!e.dead).length);
  setTime(time+2999);assert.equal(await extraCount(pages[2]),0);
  setTime(time+1);
- await pages[2].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra).length===10);
- await pages[3].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra).length===10);
+ await pages[2].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers).length===10);
+ await pages[3].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers).length===10);
  for(const page of [pages[2],pages[3]]){
-  const stats=await page.evaluate(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra).map(e=>[e.def.id,e.maxHp,e.damage,e.def.speed,e.def.def,e.def.mdef]));
-  assert.equal(stats.length,10);for(const stat of stats){assert.equal(stat[0],'orc_warrior');assert.ok(Math.abs(stat[1]-110)<1e-8);assert.equal(stat[2],21);assert.deepEqual(stat.slice(3),[80,4,3]);}
+  const stats=await page.evaluate(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers).map(e=>[e.def.id,e.maxHp,e.damage,e.def.speed,e.def.def,e.def.mdef]));
+  assert.equal(stats.length,10);for(const stat of stats){assert.equal(stat[0],'orc_warrior');assert.ok(Math.abs(stat[1]-110)<1e-8);assert.equal(stat[2],21);assert.deepEqual(stat.slice(3),[80.8,4,3]);}
  }
- assert.equal(await extraCount(pages[0]),0);report.checks.push('ten orcs after three seconds; host and replica retain current HP/attack strength and original speed/defenses');
+ assert.equal(await extraCount(pages[0]),0);report.checks.push('ten orcs after three seconds; host and replica retain increased HP, attack and speed with original defenses');
  // Native spawn rows may already contain boss-summon power metadata.
  const summoned=await pages[2].evaluate(()=>{const g=window.__pvpTest.world(),enemy=g.spawnEnemy('orc_warrior',1,false);enemy.maxHp=enemy.hp=999.25;enemy.damage=77.125;enemy.summonPower=3;g.coop.sendMobs();return enemy.nid;});
  await pages[3].waitForFunction(nid=>{const enemy=window.__pvpTest.world().enemies.find(e=>e.nid===nid);return enemy?.maxHp===999.25&&enemy.damage===77.125;},summoned);
  report.checks.push('native boss-summon metadata and PvP combat stats remain separate on the team replica');
- // Kill one sent wolf and send it back with the next compounded bonus.
- await pages[2].evaluate(()=>{const g=window.__pvpTest.world();g.killEnemy(g.enemies.find(e=>e.pvpExtra&&!e.killed&&!e.dead));});
+ // Wait for the replica to see this death before handing off. Otherwise it
+ // can kill the same network ID and correctly receive no second point.
+ const killedId=await pages[2].evaluate(()=>{const g=window.__pvpTest.world(),e=g.enemies.find(e=>e.pvpTransfers&&!e.killed&&!e.dead);g.killEnemy(e);return e.nid;});
+ await pages[3].waitForFunction(id=>!window.__pvpTest.world().enemies.some(e=>e.nid===id&&!e.dead&&!e.killed),killedId);
  for(let i=0;i<300&&room.pvp.view().teams[1].kills<1;i++)await new Promise(r=>setTimeout(r,30));
- setTime(time+3000);await pages[0].waitForFunction(()=>window.__pvpTest.world().enemies.some(e=>e.pvpExtra&&Math.abs(e.maxHp-121)<1e-8));
- report.checks.push('sent monsters return with compounded HP/attack and unchanged speed/defenses');
+ setTime(time+3000);await pages[0].waitForFunction(()=>window.__pvpTest.world().enemies.some(e=>e.pvpTransfers&&Math.abs(e.maxHp-121)<1e-8));
+ report.checks.push('sent monsters return with compounded HP, attack and speed with unchanged defenses');
  // The replica must retain the original base, not the already-boosted stats,
  // when it becomes captain and compounds another returned monster.
- await pages[3].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra&&!e.dead).every(e=>e.pvpBase?.hp===100));
+ await pages[3].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers===1&&!e.dead&&!e.killed&&e.pvpBase?.hp===100).length===9);
  await pages[2].evaluate(()=>{Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
  await pages[3].waitForFunction(()=>window.__pvpTest.world().coop.isHost);
  const handoffReward=await pages[3].evaluate(()=>{
-  const g=window.__pvpTest.world(),enemy=g.enemies.find(e=>e.pvpExtra&&!e.killed&&!e.dead),before=enemy.gemMult;
-  const natives=g.enemies.filter(e=>e.pvpExtra).map(e=>({nid:e.nid,hp:e.hp,state:e.state,paid:e.netPaid,killed:e.killed}));
+  const g=window.__pvpTest.world(),enemy=g.enemies.find(e=>e.pvpTransfers&&!e.killed&&!e.dead),before=enemy.gemMult;
+  const natives=g.enemies.filter(e=>e.pvpTransfers).map(e=>({nid:e.nid,hp:e.hp,state:e.state,paid:e.netPaid,killed:e.killed}));
   g.killEnemy(enemy);
   const i=g.script.waves.findIndex(w=>g.waveTime>=w.from&&g.waveTime<w.to),ref=g.waveRef[i<0?g.waveRef.length-1:i],native=g.script.ramp.gems*g.script.gemExp*ref.exp/enemy.def.exp;
   return {before,paid:enemy.gemMult,native,seconds:600-g.pvp.remaining(),nid:enemy.nid,natives,host:g.coop.isHost,started:g.coop.started,runtime:window.__pvpRuntime?.()};
@@ -223,14 +228,15 @@ try{
  report.handoffReward=handoffReward;
  assert.equal(handoffReward.before,1,'the native replica does not inherit reward metadata');
  const expectedGemGrowth=1.8+.2*Math.min(1,Math.max(0,(handoffReward.seconds-120)/330));
- assert.ok(Math.abs(handoffReward.paid/handoffReward.native-expectedGemGrowth*.5)<.001,JSON.stringify(handoffReward));
- report.checks.push('a real forwarded creature killed after captain handoff still pays half EXP with native wave calibration');
+ assert.ok(Math.abs(handoffReward.paid/handoffReward.native-expectedGemGrowth*.3)<.001,JSON.stringify(handoffReward));
+ report.checks.push('a real forwarded creature killed after captain handoff still pays 30% EXP with native wave calibration');
  for(let i=0;i<300&&room.pvp.view().teams[1].kills<2;i++)await new Promise(r=>setTimeout(r,30));assert.equal(room.pvp.view().teams[1].kills,2,JSON.stringify(handoffReward));
- setTime(time+3000);await pages[0].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra).length===2);
- assert.equal(await pages[0].evaluate(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra).every(e=>Math.abs(e.maxHp-121)<1e-8&&Math.abs(e.damage-22.05)<1e-8&&e.pvpBase.hp===100)),true);
+ setTime(time+3000);await pages[0].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers).length===2);
+ await pages[1].waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers===2&&Math.abs(e.def.speed-81.608)<1e-8&&e.pvpBase?.hp===100).length===2);
+ assert.equal(await pages[0].evaluate(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers).every(e=>Math.abs(e.maxHp-121)<1e-8&&Math.abs(e.damage-22.05)<1e-8&&e.pvpTransfers===2&&Math.abs(e.def.speed-81.608)<1e-8&&e.pvpBase.hp===100)),true);
  report.checks.push('captain handoff preserves original bases; fractional current strength survives another return');
 
- const ordinary=await pages[3].evaluate(()=>{const g=window.__pvpTest.world();const count=()=>g.enemies.filter(e=>!e.pvpExtra&&!e.dead).length;const before=count();g.__pvpBaseSpawn(1);return {before,after:count()};});assert.ok(ordinary.after>ordinary.before);report.checks.push('incoming monsters do not suppress natural spawning');
+ const ordinary=await pages[3].evaluate(()=>{const g=window.__pvpTest.world();const count=()=>g.enemies.filter(e=>!e.pvpTransfers&&!e.dead).length;const before=count();g.__pvpBaseSpawn(1);return {before,after:count()};});assert.ok(ordinary.after>ordinary.before);report.checks.push('incoming monsters do not suppress natural spawning');
  await pages[1].evaluate(()=>{const g=window.__pvpTest.world();g.hp=0;g.player.die();g.coop.updateDown(120);for(let i=0;i<1200;i++)g.tick(1/60);if(!g.player.dead||g.state==='over')throw Error('PVP death revived or ended the match');});report.checks.push('one fallen teammate stays dead without ending the whole match');
  for(const page of pages)await page.evaluate(()=>{const g=window.__pvpTest.world();g.hp=g.stats.maxHp;});
  await pages[0].waitForTimeout(350);room.pvp.publish();
@@ -290,21 +296,43 @@ try{
  report.checks.push('two ready players start 1v1; both own isolated arenas, with no teammate avatars; opening changes apply to this match');
  await a.evaluate(()=>{const g=window.__pvpTest.world();for(let i=0;i<10;i++){const e=g.spawnEnemy('orc_warrior',1,false);e.maxHp=e.hp=100;e.damage=20;e.def={...e.def,speed:80,def:4,mdef:3};e.speedMult=1;g.killEnemy(e);}});
  for(let i=0;i<300&&room.pvp.view().teams[0].kills<10;i++)await new Promise(r=>setTimeout(r,30));assert.equal(room.pvp.view().teams[0].kills,10);
- setTime(time+2999);assert.equal(await b.evaluate(()=>window.__pvpTest.world().enemies.some(e=>e.pvpExtra)),false);setTime(time+1);
- await b.waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra).length===10);
- const stats=await b.evaluate(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpExtra).map(e=>[e.def.id,e.maxHp,e.damage,e.def.speed]));for(const values of stats){assert.equal(values[0],'orc_warrior');assert.ok(Math.abs(values[1]-110)<1e-8);assert.deepEqual(values.slice(2),[21,80]);}
- assert.equal(await a.evaluate(()=>window.__pvpTest.world().enemies.some(e=>e.pvpExtra)),false);
+ setTime(time+2999);assert.equal(await b.evaluate(()=>window.__pvpTest.world().enemies.some(e=>e.pvpTransfers)),false);setTime(time+1);
+ await b.waitForFunction(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers).length===10);
+ const stats=await b.evaluate(()=>window.__pvpTest.world().enemies.filter(e=>e.pvpTransfers).map(e=>[e.def.id,e.maxHp,e.damage,e.def.speed]));for(const values of stats){assert.equal(values[0],'orc_warrior');assert.ok(Math.abs(values[1]-110)<1e-8);assert.deepEqual(values.slice(2),[21,80.8]);}
+ assert.equal(await a.evaluate(()=>window.__pvpTest.world().enemies.some(e=>e.pvpTransfers)),false);
+ // Follow a single orc across both arenas, including one more trip after EXP stops.
+ const scores=[10,0];
+ for(let transfers=1;transfers<=5;transfers++){
+  const team=transfers%2,page=pages[team];
+  await page.waitForFunction(n=>window.__pvpTest.world().enemies.some(e=>e.pvpTransfers===n&&!e.dead),transfers);
+  const kill=await page.evaluate(n=>{
+   const g=window.__pvpTest.world(),e=g.enemies.find(e=>e.pvpTransfers===n&&!e.dead);
+   const gems=[],drop=g.dropGem;g.dropGem=(x,y,value)=>gems.push(value);
+   try{g.killEnemy(e);}finally{g.dropGem=drop;}
+   return {hp:e.maxHp,damage:e.damage,speed:e.def.speed,gems,mult:e.gemMult};
+  },transfers);
+  assert.ok(Math.abs(kill.hp-100*1.1**transfers)<1e-8);
+  assert.ok(Math.abs(kill.damage-20*1.05**transfers)<1e-8);
+  assert.ok(Math.abs(kill.speed-80*1.01**transfers)<1e-8);
+  if(transfers>=4){assert.deepEqual(kill.gems,[]);assert.equal(kill.mult,0);}
+  else assert.ok(kill.mult>0);
+  scores[team]++;
+  for(let i=0;i<300&&room.pvp.view().teams[team].kills<scores[team];i++)await new Promise(r=>setTimeout(r,30));
+  assert.equal(room.pvp.view().teams[team].kills,scores[team]);
+  setTime(time+3000);
+ }
+ report.checks.push('five crossings preserve HP, attack and speed growth while the fourth and fifth kills score without EXP');
  await b.evaluate(()=>{const g=window.__pvpTest.world();g.hp=1;g.player.die();g.hp=0;g.coop.sendMe();});
  for(let i=0;i<100&&!room.pvp.view().teams[1].players[0].down;i++)await new Promise(r=>setTimeout(r,30));assert.equal(room.pvp.view().teams[1].players[0].down,true);room.pvp.publish();
  await a.waitForFunction(()=>document.querySelector('#pvp-scoreboard .pvp-opponent small')?.textContent==='已陣亡');
  assert.equal(await a.locator('#pvp-scoreboard .pvp-opponent').count(),1);await a.screenshot({animations:'disabled',path:fileURLToPath(new URL('pvp-1v1-battle-desktop.png',results))});
  await b.screenshot({animations:'disabled',path:fileURLToPath(new URL('pvp-1v1-battle-mobile.png',results))});
- report.checks.push('ten monsters arrive after three seconds with a fixed HP/attack bonus; a single opponent HP and death status synchronize across arenas');
+ report.checks.push('ten monsters arrive after three seconds with a compounding HP/attack/speed bonus; a single opponent HP and death status synchronize across arenas');
  await b.reload({waitUntil:'domcontentloaded'});await b.waitForFunction(()=>window.__pvpTest&&!document.querySelector('#sp-play').disabled,null,{timeout:120000});await b.locator('#sp-play').click();await b.locator('#charselect:not(.hidden)').waitFor();await b.locator('#btn-town').click();
  await b.waitForFunction(()=>window.__pvpTest.world()?.pvp&&window.__pvpTest.world().coop.started&&window.__pvpTest.world().player.dead,null,{timeout:120000});assert.equal(await b.evaluate(()=>window.__pvpTest.world().coop.host),2);
  report.checks.push('a lone captain reconnects into its own 1v1 arena and remains dead');
  setTime(time+300);assert.equal(room.phase,'finished');assert.equal(room.pvp.view().result.reason,'elimination');
- for(const page of pages)await page.getByText('PVP 結算',{exact:true}).waitFor();assert.equal(room.pvp.view().result.winner,0);assert.deepEqual(room.pvp.view().result.teams,[{survivors:1,kills:10},{survivors:0,kills:0}]);
+ for(const page of pages)await page.getByText('PVP 結算',{exact:true}).waitFor();assert.equal(room.pvp.view().result.winner,0);assert.deepEqual(room.pvp.view().result.teams,[{survivors:1,kills:12},{survivors:0,kills:3}]);
  await a.screenshot({animations:'disabled',path:fileURLToPath(new URL('pvp-1v1-result.png',results))});await a.getByRole('button',{name:'返回南門',exact:true}).click();await a.locator('#south-gate-town').waitFor();
  assert.equal(await a.evaluate(()=>window.__pvpTest.builds().memory('swordsman').last.build.stats.str),45);report.checks.push('1v1 ends on elimination and returns to town while keeping the shared last-battle build');
  }

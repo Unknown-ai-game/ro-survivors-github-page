@@ -31,6 +31,10 @@ export function pvpGemGrowth(script,seconds){
   return early+(2-early)*progress;
 }
 
-// Evaluate on kill, including after replica-to-host handoff. Native netSpawn
-// does not carry gemMult; reconstructing it avoids reward changes on handoff.
-export const pvpGemReward=(script,seconds,forwarded=false,referenceRatio=1)=>(script.ramp?.gems??1)*(script.gemExp??1)*referenceRatio*pvpGemGrowth(script,seconds)*(forwarded?.5:1);
+// Each crossing earns a share of the current wave's natural EXP. Further
+// crossings still count for score and strength, but generate no more gems.
+const gemShares = [1, .30, .15, .05];
+export function pvpGemReward(script,seconds,transfers=0,referenceRatio=1){
+  const share=gemShares[transfers]??0;
+  return (script.ramp?.gems??1)*(script.gemExp??1)*referenceRatio*pvpGemGrowth(script,seconds)*share;
+}

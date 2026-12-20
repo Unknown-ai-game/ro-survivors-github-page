@@ -2512,7 +2512,10 @@ updateBuffAuras(e){const t=this.player,s=this.activeBuffs(),n=new Set(s.map(o=>o
   e.elite&&this.spreadAroundChest(s)
 }
 dropMonsterPickups(e){
-  const k=this.coop&&!e.elite?1/this.coop.partyScale().count:1,M=e.def.exp*e.gemMult*k,E=L=>k<1?Math.floor(L+ge()):Math.max(1,Math.round(L)),$=E(M*(e.elite?5:1));$>0&&this.dropGem(e.x,e.y,$);
+  const k=this.coop&&!e.elite?1/this.coop.partyScale().count:1,M=e.def.exp*e.gemMult*k;
+  // Forwarded PvP rewards can be fractional or zero even in a solo arena.
+  const E=L=>k<1||e.pvpTransfers>0?Math.floor(L+ge()):Math.max(1,Math.round(L));
+  const $=E(M*(e.elite?5:1));$>0&&this.dropGem(e.x,e.y,$);
     // Orc Archer stacks with the general extra-gem chance on the same roll.
     const orcArcher = this.stats.ext.orcArcherChance;
     const extra = this.standaloneParty && this.coop && !this.pvp

@@ -8,7 +8,7 @@ import { MAYA_CARD, MAYA_WORLD_LOOT, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_BURROW_BO
   WORLD_BOSS_POINTS_PER_BAR, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE } from "./standalone-world-boss-protocol.js";
 import { FURY_SECONDS, BOSS_FURY_MULTIPLIER } from "./standalone-boss-fury.js";
 import { ANT_NEST_WORLD_WAVES, MAYA_EGGS, MAYA_PHASES, WORLD_BOSS_BURROW_LOOT_CHANCE } from "./standalone-ant-hell.js";
-import { PVP_SECONDS, PVP_DELAY_MS, PVP_FORWARD_HP, PVP_FORWARD_DAMAGE, PVP_CHEST_SECONDS, PVP_TRIP } from "./standalone-pvp-protocol.js";
+import { PVP_SECONDS, PVP_DELAY_MS, PVP_FORWARD_HP, PVP_FORWARD_DAMAGE, PVP_FORWARD_SPEED, PVP_CHEST_SECONDS, PVP_TRIP } from "./standalone-pvp-protocol.js";
 import { STANDALONE_TOWER_RESUME_WINDOW } from "./standalone-tower.js";
 
 const percent = value => Math.round(value * 100) + "%";
@@ -407,8 +407,8 @@ export function createWikiLibrary(data) {
         "Use Quick Match at the gate. Queue alone for 1v1, alone or as a pair for 2v2. Create a private room or challenge a player directly. For a direct 2v2 challenge both sides need a two-player party and a leader invites."),
       t("帶入開戰時的角色等級、天賦、裝備、卡片、寶石與寵物。開戰後改裝留待下一場生效。","Your character level, talents, gear, cards, jewels and pet are fixed at launch. Later changes apply next match.")) +
     article(t("送怪與勝負","Sending monsters and winning"),
-      t(`${stage(PVP_TRIP.stage).name} · ${PVP_TRIP.diff.pace}× · ${PVP_SECONDS/60} 分鐘。每次擊殺後 ${PVP_DELAY_MS/1000} 秒，同種怪物會送至對方場地。每次轉送 HP ×${PVP_FORWARD_HP}、攻擊 ×${PVP_FORWARD_DAMAGE}，來回累乘。轉送怪提供正常經驗的一半。`,
-        `${stage(PVP_TRIP.stage).name} · ${PVP_TRIP.diff.pace}× · ${PVP_SECONDS/60} minutes. A kill sends that monster to the other side after ${PVP_DELAY_MS/1000}s. Each trip compounds HP ×${PVP_FORWARD_HP} and attack ×${PVP_FORWARD_DAMAGE}. Sent monsters give half EXP.`),
+      t(`${stage(PVP_TRIP.stage).name} · ${PVP_TRIP.diff.pace}× · ${PVP_SECONDS/60} 分鐘。每次擊殺後 ${PVP_DELAY_MS/1000} 秒，同種怪物會送至對方場地。每次轉送 HP ×${PVP_FORWARD_HP}、攻擊 ×${PVP_FORWARD_DAMAGE}、移速 ×${PVP_FORWARD_SPEED}，來回累乘。同一隻怪前 3 次轉送依序給當下自然怪經驗的 30%、15%、5%，第 4 次起仍計擊殺，不給經驗。`,
+        `${stage(PVP_TRIP.stage).name} · ${PVP_TRIP.diff.pace}× · ${PVP_SECONDS/60} minutes. A kill sends that monster to the other side after ${PVP_DELAY_MS/1000}s. Each trip compounds HP ×${PVP_FORWARD_HP}, attack ×${PVP_FORWARD_DAMAGE} and speed ×${PVP_FORWARD_SPEED}. The first three transfers of a monster award 30%, 15% and 5% of the current wave’s normal EXP. Further kills still score but give no EXP.`),
       t(`每 ${PVP_CHEST_SECONDS} 秒每隊多一個局內寶箱。陣亡不能復活，全滅提早結束。時間到先比生還人數，再比擊殺數，仍相同則平手。經驗和寶箱只在當場有效，沒有永久掉落。`,
         `Each team gets an extra chest every ${PVP_CHEST_SECONDS}s. No revives. A wipe ends the match. At time compare survivors, then kills, otherwise draw. EXP and chests apply only in this match. No permanent loot.`)) + links("online","war"));
 
