@@ -1,6 +1,6 @@
 import {createPvpTimedChests} from "./standalone-pvp-chests.js";
-import {pvpBattleScript,pvpNaturalGrowth,pvpSpeedGrowth,pvpGemGrowth,pvpGemReward} from "./standalone-pvp-balance.js";
-import {PVP_SECONDS,pvpMonster,applyPvpMonster,PVP_STATS,pvpRoomLimit,pvpFormat,pvpTeamSize,pvpRulesName,pvpCharacterBattle,PVP_FAIR_UI_ENABLED,PVP_MAP_NAME,PVP_TIMED_CHEST_VALUE} from "./standalone-pvp-protocol.js";
+import {pvpBattleScript,pvpNaturalGrowth,pvpSpeedGrowth,pvpGemReward} from "./standalone-pvp-balance.js";
+import {PVP_SECONDS,pvpMonster,applyPvpMonster,PVP_STATS,pvpRoomLimit,pvpFormat,pvpTeamSize,pvpRulesName,pvpCharacterBattle,PVP_FAIR_UI_ENABLED,PVP_MAP_NAME,PVP_FORWARD_LABEL,PVP_TIMED_CHEST_VALUE} from "./standalone-pvp-protocol.js";
 
 export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,onStarted=()=>{},onConfigure=()=>{},openingCurve}) {
   const originalScript=game.script;
@@ -42,24 +42,21 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     const seconds=elapsed(),index=originalScript.waves.findIndex(w=>seconds>=w.from&&seconds<w.to);
     const reference=game.waveRef?.[index<0?game.waveRef.length-1:index];
     const ratio=game.mixPool&&enemy.def.exp>0&&reference?reference.exp/enemy.def.exp:1;
-    return pvpGemReward(originalScript,seconds,!!enemy.pvpExtra,ratio);
+    return pvpGemReward(originalScript,seconds,enemy.pvpTransfers,ratio);
   }
-  let injecting=false;
   game.spawnEnemy=(...args)=>{
     const enemy=spawnEnemy(...args);
     if(enemy){
-      enemy.gemMult*=pvpGemGrowth(originalScript,elapsed())*(injecting?.5:1);
-      if(!injecting){
-        const stats=pvpMonster(enemy),growth=pvpNaturalGrowth(elapsed());
-        stats.hp*=growth.hp;stats.damage*=growth.damage;
-        applyPvpMonster(enemy,stats);
-      }
+      const stats=pvpMonster(enemy),growth=pvpNaturalGrowth(elapsed());
+      stats.hp*=growth.hp;stats.damage*=growth.damage;
+      applyPvpMonster(enemy,stats);
+      enemy.gemMult=gemReward(enemy);
     }
     return enemy;
   };
   game.spawn=dt=>{
     // The ordinary population budget counts ordinary monsters only.
-    const extras=game.enemies.filter(e=>e.pvpExtra),ordinary=game.enemies.filter(e=>!e.pvpExtra);
+    const extras=game.enemies.filter(e=>e.pvpTransfers),ordinary=game.enemies.filter(e=>!e.pvpTransfers);
     game.enemies=ordinary;
     try{return spawn(dt);}finally{game.enemies.push(...extras);}
   };
@@ -67,6 +64,7 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     const count=coop.isHost&&!enemy.killed&&!enemy.trap&&!finished&&elapsed()<PVP_SECONDS;
     const monster=count?pvpMonster(enemy):null;
     if(count&&!enemy.nid)enemy.nid=coop.nextNid++;
+    // Recalculate at kill time, including after a replica takes over as host.
     if(!enemy.killed&&!enemy.trap)enemy.gemMult=gemReward(enemy);
     const result=killEnemy(enemy,...args);
     if(count&&enemy.killed)outbox.set(enemy.nid,{nid:enemy.nid,monster});
@@ -82,7 +80,7 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     if(data.k==="chest"&&openingTimedChest){timedChests.consume(openingTimedChest);data={...data,pct:openingTimedChest};}
     if(data.k==="mobs"){
       const byId=new Map(game.enemies.map(e=>[e.nid,e]));
-      data={...data,ps:data.n.map(row=>{const e=byId.get(row[0]);const s=pvpMonster(e);return [row[0],s.damage,s.speed,s.def,s.mdef,e.pvpExtra?1:0,e.pvpWave??0,e.pvpWaveIndex??0,e.maxHp];}),pb:[...byId.values()].filter(e=>e.pvpBase).map(e=>[e.nid,...PVP_STATS.map(key=>e.pvpBase[key])]),pv:[...applied].slice(-1024),ptc:timedChests.receipts(),poc:timedChests.opened(),pnx:coop.nextNid,pk:[...outbox.values()].slice(0,256)};
+      data={...data,ps:data.n.map(row=>{const e=byId.get(row[0]);const s=pvpMonster(e);return [row[0],s.damage,s.speed,s.def,s.mdef,s.transfers,e.pvpWave??0,e.pvpWaveIndex??0,e.maxHp];}),pb:[...byId.values()].filter(e=>e.pvpBase).map(e=>[e.nid,...PVP_STATS.map(key=>e.pvpBase[key])]),pv:[...applied].slice(-1024),ptc:timedChests.receipts(),poc:timedChests.opened(),pnx:coop.nextNid,pk:[...outbox.values()].slice(0,256)};
     }
     const sent=link.send(data);if(data.k==="mobs")mobsPublished=sent;return sent;
   }};
@@ -95,7 +93,7 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     applyMobs(data);
     if(data.pnx)coop.nextNid=Math.max(coop.nextNid,data.pnx);
     const byId=new Map(game.enemies.map(e=>[e.nid,e]));
-    for(const [nid,damage,speed,def,mdef,extra,wave,index,maxHp] of data.ps??[]){const e=byId.get(nid);if(e){const hp=e.hp;applyPvpMonster(e,{hp:maxHp??e.maxHp,damage,speed,def,mdef});e.hp=Math.min(hp,e.maxHp);e.pvpExtra=extra===1;e.pvpWave=wave;e.pvpWaveIndex=index;if(e.pvpWave){if(!receivedSpawns.has(e.pvpWave))receivedSpawns.set(e.pvpWave,new Set());receivedSpawns.get(e.pvpWave).add(e.pvpWaveIndex);}}}
+    for(const [nid,damage,speed,def,mdef,transfers,wave,index,maxHp] of data.ps??[]){const e=byId.get(nid);if(e){const hp=e.hp;applyPvpMonster(e,{hp:maxHp??e.maxHp,damage,speed,def,mdef,transfers});e.hp=Math.min(hp,e.maxHp);e.pvpWave=wave;e.pvpWaveIndex=index;if(e.pvpWave){if(!receivedSpawns.has(e.pvpWave))receivedSpawns.set(e.pvpWave,new Set());receivedSpawns.get(e.pvpWave).add(e.pvpWaveIndex);}}}
     for(const [nid,...values]of data.pb??[]){const enemy=byId.get(nid);if(enemy)enemy.pvpBase=Object.fromEntries(PVP_STATS.map((key,index)=>[key,values[index]]));}
     for(const id of data.pv??[])applied.add(id);
     timedChests.restore(data.ptc);
@@ -123,7 +121,7 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     const mine=snapshot.teams[team],other=snapshot.teams[1-team];
     score.textContent=`我方 ${mine.survivors} 人 / ${mine.kills} 殺 · 對手 ${other.survivors} 人 / ${other.kills} 殺`;
     for(const row of rows){const p=other.players.find(p=>p.mid===row.mid);row.health.max=p.mhp;row.health.value=p.hp;row.value.textContent=!p.online?"連線中斷":p.down?"已陣亡":`${Math.ceil(p.hp)} / ${Math.ceil(p.mhp)}`;}
-    if(!game.player.dead){const count=mine.waves.reduce((sum,w)=>sum+w.count,0);status.textContent=count?`對手送來 ${count} 隻強化怪 · 三秒後抵達`:"送怪血量 +10%、攻擊 +5%，每次疊加；每10秒每隊1寶箱";}
+    if(!game.player.dead){const count=mine.waves.reduce((sum,w)=>sum+w.count,0);status.textContent=count?`對手送來 ${count} 隻強化怪 · 三秒後抵達`:`${PVP_FORWARD_LABEL} · 每10秒每隊1寶箱`;}
   }
   function receive(message){
     if(destroyed)return;
@@ -167,17 +165,16 @@ export function mountPvpBattle({game,coop,client,room,jobName,onFinish,onAbort,o
     }
     if(outbox.size&&time-lastKills>=100){lastKills=time;client.sendPvp({t:"pvpKills",kills:[...outbox.values()].slice(0,256)});}
     for(const [id,wave] of pending){
-      injecting=true;
-      try{
-        // Retry blocked spawn points without dropping or truncating the wave.
-        for(let budget=0;wave.index<wave.monsters.length&&budget<32;budget++){
-          if(receivedSpawns.get(id)?.has(wave.index)){wave.index++;continue;}
-          const value=wave.monsters[wave.index],enemy=game.spawnEnemy(value.id,1,false);
-          if(!enemy)break;
-          applyPvpMonster(enemy,value);enemy.pvpExtra=true;enemy.pvpWave=id;enemy.pvpWaveIndex=wave.index;enemy.nid=coop.nextNid++;
-          wave.spawned.push(enemy);wave.index++;
-        }
-      }finally{injecting=false;}
+      // Use native spawning directly. The server already applied transfer growth.
+      for(let budget=0;wave.index<wave.monsters.length&&budget<32;budget++){
+        if(receivedSpawns.get(id)?.has(wave.index)){wave.index++;continue;}
+        const value=wave.monsters[wave.index],enemy=spawnEnemy(value.id,1,false);
+        if(!enemy)break;
+        applyPvpMonster(enemy,value);
+        enemy.gemMult=gemReward(enemy);
+        enemy.pvpWave=id;enemy.pvpWaveIndex=wave.index;enemy.nid=coop.nextNid++;
+        wave.spawned.push(enemy);wave.index++;
+      }
       if(wave.index===wave.monsters.length){
         coop.sendMobs();
         // Only acknowledge once every spawn has been placed on the team transport.

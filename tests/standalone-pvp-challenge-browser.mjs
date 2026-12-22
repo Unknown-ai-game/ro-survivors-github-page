@@ -217,14 +217,19 @@ try{
  const growth=[];
  for(const seconds of [0,300,599]){
   time=room.pvp.view().startAt+seconds*1000;for(const member of room.members.values())member.lastSeenAt=time;room.pvp.publish();
-  await a.page.waitForFunction(left=>Math.abs(window.__challengeTest.world().pvp.remaining()-left)<1,600-seconds);
+  // The socket updates the match clock immediately. The next game tick applies
+  // the wave clock and movement multiplier together, even at 15 FPS.
+  await a.page.waitForFunction(t=>{
+   const g=window.__challengeTest.world();
+   return Math.abs(600-g.pvp.remaining()-t)<1&&Math.abs(g.waveTime-t)<1;
+  },seconds);
   growth.push(await a.page.evaluate(()=>{const g=window.__challengeTest.world(),e=g.spawnEnemy('orc_warrior',g.mobHp,false);if(!e)throw Error('Orc Village spawn failed');const base=Object.getPrototypeOf(g).spawnEnemy.call(g,'orc_warrior',g.mobHp,false);const stats={hp:e.maxHp,damage:e.damage,baseHp:base.maxHp,baseDamage:base.damage,speed:e.def.speed,worldSpeed:g.difficulty.speed,def:e.def.def??0,mdef:e.def.mdef??0};g.vanishEnemy(e);g.vanishEnemy(base);return stats;}));
  }
  for(const [i,seconds]of [0,300,599].entries()){
   assert.ok(Math.abs(growth[i].hp/growth[i].baseHp-pvpNaturalGrowth(seconds).hp)<.02,JSON.stringify(growth));assert.ok(Math.abs(growth[i].damage/growth[i].baseDamage-pvpNaturalGrowth(seconds).damage)<.02,JSON.stringify(growth));
-  for(const key of ['speed','def','mdef'])assert.equal(growth[i][key],growth[0][key]);assert.ok(Math.abs(growth[i].worldSpeed-pvpSpeedGrowth(seconds))<.01);
+  for(const key of ['speed','def','mdef'])assert.equal(growth[i][key],growth[0][key]);assert.ok(Math.abs(growth[i].worldSpeed-pvpSpeedGrowth(seconds))<.01,JSON.stringify(growth));
  }
- report.naturalGrowth=growth;report.checks.push('all clients really load Orc Village; natural orc HP/attack follow the new ten-minute cap; world movement accelerates without changing transfer speeds or defenses');
+ report.naturalGrowth=growth;report.checks.push('all clients load Orc Village; natural orc HP and attack follow the ten-minute curve; world movement accelerates while natural base speed and defenses stay fixed');
  }
 
  assert.deepEqual(report.errors,[]);report.ok=true;

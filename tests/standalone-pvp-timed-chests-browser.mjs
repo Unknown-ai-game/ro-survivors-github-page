@@ -5,16 +5,58 @@ import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import {createPartyServer} from '../server/party-server.mjs';
+import {pvpGemReward} from '../ro-survivors-frontend-2026-12-02/standalone-pvp-balance.js';
+import {PVP_SECONDS,PVP_DELAY_MS} from '../ro-survivors-frontend-2026-12-02/standalone-pvp-protocol.js';
 const solo=process.argv.includes('--duel'),size=solo?1:2,format=`${size}v${size}`,root=new URL('../',import.meta.url),results=new URL(`../test-results/pvp-timed-${format}/`,import.meta.url);await mkdir(results,{recursive:true});
 let time=Date.now();const app=createPartyServer({now:()=>time,rateNow:Date.now}),base=await app.listen();
 const server=spawn('python3',['serve_local.py','--no-browser','--port','0','--party-server',base],{cwd:fileURLToPath(root)});
 const url=await new Promise((resolve,reject)=>{let text='';server.stdout.on('data',d=>{text+=d;const m=text.match(/http:\/\/127\.0\.0\.1:\d+\//);if(m)resolve(m[0]);});server.once('error',reject);});
 const main=await readFile(new URL('../ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js',import.meta.url),'utf8');
-const hook=`Be.fpsCap=true;Be.fpsLimit=15;window.__timedTest={world:()=>W,snapshot:()=>JSON.stringify({characters:Tn(),pets:Ln(),perks:wa()}),make(index){const job=['swordsman','mage','archer','acolyte'][index],c={...OI(job),id:crypto.randomUUID(),name:'寶箱測試'+index,slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:60,jobLevel:50};io(c);rC(st(c.id));window.dispatchEvent(new Event('ro-local-save-imported'));}};`;
+const hook=`Be.fpsCap=true;Be.fpsLimit=15;window.__timedTest={world:()=>W,stage:pt.orc_village,expNext:ay,snapshot:()=>JSON.stringify({characters:Tn(),pets:Ln(),perks:wa()}),make(index){const job=['swordsman','mage','archer','acolyte'][index],c={...OI(job),id:crypto.randomUUID(),name:'寶箱測試'+index,slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:60,jobLevel:50};io(c);rC(st(c.id));window.dispatchEvent(new Event('ro-local-save-imported'));}};`;
 const town=`export async function createTownNetwork(o){queueMicrotask(()=>{o.onStatus('online');o.onCount(1);});return {online:true,sendMotion:async()=>true,sendLook:async()=>true,peer:()=>undefined,sendWhisper:async()=>({ok:false}),sendChat:async()=>({ok:true}),sendEmote:async()=>true,resync(){},async close(){}};}`;
 const people=[],assets=new Map(),report={format,checks:[],errors:[]};let browser;
 const wait=async fn=>{const end=Date.now()+15000;while(!fn()){if(Date.now()>end)throw Error('timed chest state did not converge');await new Promise(r=>setTimeout(r,20));}};
 const boxes=p=>p.page.evaluate(()=>window.__timedTest.world().pickups.filter(p=>p.kind==='chest'&&p.value===1&&!p.dead).length);
+// Estimate both equally strong teams clearing the full spawn budget. Each kill
+// takes a second, all gems are collected, and fractional drops use their mean.
+async function projectLevels(page){
+ const {script,refs,count,gain,eliteEvery,costs}=await page.evaluate(()=>{
+  const {world,stage,expNext}=window.__timedTest,g=world();
+  return {script:{waves:stage.waves,ramp:stage.ramp,gemExp:stage.gemExp},refs:g.waveRef,
+   count:g.coop.partyScale().count,gain:g.coop.gain(),eliteEvery:g.eliteEvery,
+   costs:Array.from({length:100},(_,i)=>expNext(i+1))};
+ });
+ assert.equal(count,size);
+ const xp=Array(21).fill(0);
+ let nextElite=eliteEvery,acc=0;
+ for(let second=0;second<PVP_SECONDS;second++){
+  const wave=script.waves.find(w=>second>=w.from&&second<w.to);
+  acc+=count*wave.perSecond*Math.min(1,.5+(second+.5)/60);
+  if(second===1)acc+=count*7;
+  for(;acc>=1;acc--){
+   const elite=second>=nextElite;
+   if(elite)nextElite+=eliteEvery;
+   for(let n=0;n<xp.length;n++){
+    const t=second+1+n*(PVP_DELAY_MS/1000+1);
+    if(t>=PVP_SECONDS)break;
+    const ref=refs[script.waves.findIndex(w=>t>=w.from&&t<w.to)];
+    const reward=ref.exp*pvpGemReward(script,t,n);
+    if(n===0&&elite)xp[n]+=Math.round(5*reward);
+    else if(n===0&&count===1)xp[n]+=Math.round(reward);
+    else xp[n]+=reward/count;
+   }
+  }
+ }
+ function level(trips,bonus=1){
+  let exp=xp.slice(0,trips+1).reduce((sum,value)=>sum+value,0)*gain*bonus,lv=1;
+  while(exp>=costs[lv-1]){exp-=costs[lv-1];lv++;}
+  return lv;
+ }
+ assert.ok(xp.slice(4).every(x=>x===0));
+ assert.equal(level(3),level(20));
+ assert.ok(level(20)>=40&&level(20)<=50,`projected ${format} level ${level(20)}`);
+ return {naturalOnly:level(0),threeTransfers:level(3),twentyTransfers:level(20),with20PercentBonus:level(20,1.2)};
+}
 async function picture(page,name,size){if(size)await page.setViewportSize(size);await page.waitForTimeout(200);await page.screenshot({path:fileURLToPath(new URL(name+'.png',results)),animations:'disabled'});}
 try{
  const chrome=process.env.CHROME_PATH??'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';browser=await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,args:['--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
@@ -24,16 +66,22 @@ try{
   await page.route('**/assets/**',async route=>{const path=decodeURIComponent(new URL(route.request().url()).pathname.split('/assets/')[1]??'');if(!path||path.split('/').includes('..'))return route.abort();try{if(!assets.has(path))assets.set(path,await readFile(new URL('../ro-survivors-frontend-2026-12-02/assets/'+path,import.meta.url)));await route.fulfill({body:assets.get(path),contentType:({png:'image/png',json:'application/json',mp3:'audio/mpeg',woff2:'font/woff2'})[path.split('.').at(-1)]??'application/octet-stream'});}catch{await route.continue();}});
   await page.goto(url,{waitUntil:'domcontentloaded'});await page.waitForFunction(()=>window.__timedTest&&!document.querySelector('#sp-play').disabled,null,{timeout:120000});await page.locator('#sp-play').click();await page.locator('#charselect:not(.hidden)').waitFor();await page.evaluate(i=>window.__timedTest.make(i),index);await page.locator('#btn-town').click();await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:30000});await page.locator('#loading').waitFor({state:'hidden',timeout:120000});await page.locator('#town-party').click();
   assert.equal(await page.locator('[data-party-action="create-duel"]').count(),0);
-  if(index===0)await page.locator(`[data-party-action="${solo?'create-pvp-1v1':'create-pvp'}"]`).click();else{await page.locator('.party-more summary').click();await page.locator('#party-room-code').fill([...app.rooms.keys()][0]);await page.locator('[data-party-action="join"]').click();}
+  if(index===0)await page.locator(`[data-party-action="${solo?'create-pvp-1v1':'create-pvp'}"]`).click();
+  else{
+   const join=page.locator('[data-party-action="join"]');
+   await page.locator('.party-more summary').click();
+   await join.waitFor();await page.locator('#party-room-code').fill([...app.rooms.keys()][0]);await join.click();
+  }
   await page.locator('.party-members').waitFor();people.push({page,context,save:await page.evaluate(()=>window.__timedTest.snapshot())});console.log('Timed chest player',index+1,'joined');
  }
  const room=[...app.rooms.values()][0],first=people[0].page,setTime=t=>{time=t;for(const m of room.members.values())m.lastSeenAt=time;room.pvp.tick();};
  assert.equal(room.trip.stage,'orc_village');
- for(const [label,view]of [['desktop',{width:1280,height:900}],['mobile',{width:390,height:844}],['landscape',{width:844,height:390}]]){await picture(first,'room-'+label,view);const text=await first.locator('.party-trip-text').innerText();assert.match(text,/血量 10%、攻擊 5%/);assert.match(text,/每十秒每隊/);assert.match(text,/金幣/);}
+ for(const [label,view]of [['desktop',{width:1280,height:900}],['mobile',{width:390,height:844}],['landscape',{width:844,height:390}]]){await picture(first,'room-'+label,view);const text=await first.locator('.party-trip-text').innerText();assert.ok(text.includes("每次轉送 HP +10%、攻擊 +5%、移速 +1%"));assert.match(text,/30%、15%、5%/);assert.match(text,/每十秒每隊/);assert.match(text,/金幣/);}
  await first.setViewportSize({width:1280,height:900});for(const p of people)await p.page.locator('[data-party-action="ready"]').click();await first.locator('[data-party-action="start"]:not(:disabled)').click();
  for(const p of people)await p.page.waitForFunction(()=>window.__timedTest.world()?.pvp&&window.__timedTest.world().coop.me,null,{timeout:120000});await wait(()=>room.pvp.view().startAt!==null);setTime(room.pvp.view().startAt);room.pvp.publish();
  for(const p of people){await p.page.waitForFunction(()=>window.__timedTest.world().coop.started);await p.page.evaluate(()=>{const g=window.__timedTest.world();g.god=true;g.autoPick=true;g.autoChest=false;g.weapons=[];g.spawn=()=>{};g.zeny=0;g.stats.freeChest=0;g.difficulty.pick=10;for(const e of g.enemies)g.vanishEnemy(e);});}
  assert.match(await first.locator('#pvp-scoreboard > b').innerText(),/獸人村/);
+ report.projectedLevels=await projectLevels(first);
  const opening=await first.evaluate(()=>{const g=window.__timedTest.world(),e=g.spawnEnemy('orc_warrior',1,false),stats={hp:e.maxHp,attack:e.damage,speed:e.def.speed,gem:e.gemMult,heroSpeed:g.classDef.speed};g.vanishEnemy(e);return stats;});
  report.opening=opening;
  setTime(room.pvp.view().startAt+9999);await first.waitForTimeout(200);for(const p of people)assert.equal(await boxes(p),0);
@@ -90,23 +138,31 @@ try{
    // factor as live pursuit. An already spawned creature must accelerate too.
    const walk=g.walk;g.walk=null;e.x=g.player.x-300;e.y=g.player.y;e.speedMult=1;
    const mover=g.__timedMover??=Object.getPrototypeOf(g).spawnEnemy.call(g,'orc_warrior',1,false);mover.hp=mover.maxHp=1e9;mover.x=e.x;mover.y=e.y;mover.speedMult=1;const point=g.leadPoint(mover,1);stats.lead=Math.hypot(point.x-mover.x,point.y-mover.y);g.walk=walk;g.vanishEnemy(e);
-   const capture=forwarded=>{
-    const enemy=g.spawnEnemy('orc_warrior',1,false);enemy.pvpExtra=forwarded;
+   const capture=transfers=>{
+    const enemy=g.spawnEnemy('orc_warrior',1,false);
+    if(transfers){
+     enemy.pvpTransfers=transfers;
+     enemy.pvpBase={hp:enemy.maxHp,damage:enemy.damage,speed:enemy.def.speed,def:0,mdef:0};
+    }
     enemy.gemMult=999; // Simulate a replica/default or stale host multiplier.
-    g.stats.extraGemChance=0;g.stats.ext.orcArcherChance=0;
+    g.stats.extraGemChance=transfers>=4?1:0;g.stats.ext.orcArcherChance=0;
     const values=[],drop=g.dropGem;g.dropGem=(x,y,value)=>values.push(value);
-    try{g.killEnemy(enemy);}finally{g.dropGem=drop;}
-    return {mult:enemy.gemMult,gems:values.reduce((a,b)=>a+b,0),expected:enemy.def.exp*enemy.gemMult/g.coop.partyScale().count};
+    try{g.killEnemy(enemy);}finally{g.dropGem=drop;g.stats.extraGemChance=0;}
+    return {mult:enemy.gemMult,gems:values.reduce((a,b)=>a+b,0),drops:values.length,expected:enemy.def.exp*enemy.gemMult/g.coop.partyScale().count};
    };
-   stats.natural=capture(false);stats.forwarded=capture(true);return stats;
+   stats.natural=capture(0);stats.forwarded=[1,2,3,4,20].map(capture);return stats;
   });
   const age=actual.seconds,late=Math.max(0,(age-120)/480)**1.25;
   growth.push({...actual,seconds});report.growth=growth;
   assert.ok(Math.abs(actual.hp/actual.baseHp-(1+age/600+late*.5))<.02,JSON.stringify(actual));
   assert.ok(Math.abs(actual.attack/actual.baseAttack-(1+age/1200+late*.25))<.02,JSON.stringify(actual));
   assert.equal(actual.speed,opening.speed);assert.equal(actual.heroSpeed,opening.heroSpeed);
-  assert.ok(Math.abs(actual.forwarded.mult/actual.natural.mult-.5)<.001,JSON.stringify(actual));
-  for(const reward of [actual.natural,actual.forwarded])assert.ok(Math.abs(reward.gems-reward.expected)<=1,JSON.stringify(actual));
+  for(const [index,reward] of actual.forwarded.entries()){
+   const share=[.30,.15,.05,0,0][index];
+   assert.ok(Math.abs(reward.mult/actual.natural.mult-share)<.001,JSON.stringify(actual));
+   if(!share)assert.equal(reward.drops,0,'no minimum or bonus gems on exhausted transfers');
+  }
+  for(const reward of [actual.natural,...actual.forwarded])assert.ok(Math.abs(reward.gems-reward.expected)<1,JSON.stringify(actual));
   if(seconds===120)assert.ok(Math.abs(actual.natural.mult/actual.baseGem-1.8)<.005);
   if(seconds>=480)assert.ok(Math.abs(actual.natural.mult/actual.baseGem-2)<.005);
  }
@@ -114,13 +170,13 @@ try{
  const lateChests=await first.evaluate(()=>{
   const g=window.__timedTest.world(),count=()=>g.pickups.filter(p=>p.kind==='chest'&&!p.dead).length;
   g.zeny=0;g.autoChest=false;g.stats.freeChest=0;const fee=g.chestCost(),speed=g.difficulty.speed;g.difficulty.speed=1;const baseFee=g.chestCost();g.difficulty.speed=speed;
-  const before=count();for(const forwarded of [false,true]){const e=g.spawnEnemy('orc_warrior',1,false,undefined,true);if(!e.elite)throw Error('native elite fixture failed');e.pvpExtra=forwarded;g.killEnemy(e);}
+  const before=count();for(const transfers of [0,4]){const e=g.spawnEnemy('orc_warrior',1,false,undefined,true);if(!e.elite)throw Error('native elite fixture failed');e.pvpTransfers=transfers;if(transfers)e.pvpBase={hp:e.maxHp,damage:e.damage,speed:e.def.speed,def:0,mdef:0};g.killEnemy(e);}
   return {added:count()-before,fee,baseFee};
  });
  assert.equal(lateChests.added,2);assert.equal(lateChests.fee,lateChests.baseFee);
  report.checks.push('both native and forwarded elites still drop their guaranteed chest late in the match; time acceleration does not change the native opening fee');
  for(const p of people)assert.equal(await p.page.evaluate(()=>window.__timedTest.snapshot()),p.save);
- report.growth=growth;report.checks.push('native PvP HP/attack preserve the opening then reach the new cap; actual movement accelerates after three minutes without speeding up the hero or compounding transfers; kill-time EXP caps at 2x and forwarded kills receive half even with stale gem metadata');
+ report.growth=growth;report.checks.push('native growth and movement are preserved; kill-time EXP caps at 2x, transfers give 30/15/5% then zero even with bonus gems or stale gem metadata');
  assert.deepEqual(report.errors,[]);report.ok=true;
 }catch(e){report.failure=e.stack;console.error(e.stack);report.state=[...app.rooms.values()].map(r=>r.pvp?.view());for(const [i,p]of people.entries())await p.page.screenshot({path:fileURLToPath(new URL('failure-'+i+'.png',results))}).catch(()=>{});process.exitCode=1;}
 finally{await writeFile(new URL('report.json',results),JSON.stringify(report,null,2));await browser?.close();server.kill('SIGTERM');await app.close();}
