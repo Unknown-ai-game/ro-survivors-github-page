@@ -193,9 +193,9 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
     stop:()=>{lobby.keys.clear();lobby.movePath=null;},notify:text=>chatUI.system(text)});
   servers = createTownServers({root: ui.root, stop: () => { lobby.keys.clear(); lobby.movePath = null; },
     // Leaving the page would silently drop teammates or a running match.
-    blocked: () => partyUI?.working || partyUI?.room ? "請先離開目前隊伍，再前往其他站點。"
-      : quickParty?.seeking ? "請先取消快速組隊，再前往其他站點。"
-      : pvpChallenges?.busy ? "請先結束目前的對戰邀請，再前往其他站點。" : null});
+    blocked: () => partyUI?.working || partyUI?.room ? uiText("請先離開目前隊伍，再前往其他站點。")
+      : quickParty?.seeking ? uiText("請先取消快速組隊，再前往其他站點。")
+      : pvpChallenges?.busy ? uiText("請先結束目前的對戰邀請，再前往其他站點。") : null});
   const inspector = inspect ? createTownInspect({getNetwork:()=>network,readProfile:inspect.profile,system:chatUI.system,
     show:(peerName,peerLook,profile)=>{lobby.keys.clear();lobby.movePath=null;inspect.show(peerName,peerLook,profile);}}) : null;
   const challengeView=party?mountTownPvpChallengeView({root:document.getElementById("lobby-ui"),lobby,onAccept:()=>void pvpChallenges?.accept(),onDecline:()=>pvpChallenges?.decline(),onCancel:()=>pvpChallenges?.cancel()}):null;

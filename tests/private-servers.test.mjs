@@ -4,6 +4,7 @@ import {randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {carryPrefix, compareArrival, departure, findLinks, originLink, readArrival, readLinks, recordArrival, siteURL} from "../ro-survivors-frontend-2026-12-02/save-carry.js";
 import {inspectServer, privateServers} from "../ro-survivors-frontend-2026-12-02/standalone-town-servers.js";
+import {uiText} from "../ro-survivors-frontend-2026-12-02/standalone-pt-br.js";
 import {progressDigest} from "../ro-survivors-frontend-2026-12-02/cloud-save-sync.js";
 
 const A = "https://home.example/game/", B = "https://alice.example/ro/";
@@ -151,4 +152,13 @@ test("server checks separate old sites from unreachable or blocked ones", async 
   assert.deepEqual(await inspectServer(B, reply({"private-servers.json": {saveCarry: 1}, "release.json": {version: "2.5.0"}})), {state: "ready", version: "2.5.0"});
   assert.deepEqual(await inspectServer(B, reply({"release.json": {version: "2.4.0"}})), {state: "old", version: "2.4.0"});
   assert.deepEqual(await inspectServer(B, reply({"private-servers.json": blocked, "release.json": blocked})), {state: "unknown", version: null});
+});
+
+test("every panel label has a Brazilian Portuguese translation", t => {
+  const source = readFileSync(new URL("../ro-survivors-frontend-2026-12-02/standalone-town-servers.js", import.meta.url), "utf8");
+  t.after(() => { delete globalThis.document; });
+  globalThis.document = {documentElement: {lang: "pt-BR"}};
+  const labels = [...source.matchAll(/uiText\("([^"]+)"/g)].map(match => match[1]);
+  assert.ok(labels.length > 30);
+  for (const label of labels) assert.doesNotMatch(uiText(label), /\p{Script=Han}/u, label);
 });

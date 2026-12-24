@@ -1,3 +1,4 @@
+import {uiText} from "./standalone-pt-br.js";
 import {currentSave} from "./save-transfer.js";
 import {progressStorage} from "./save-storage.js";
 import {guestPrefix, savePrefix} from "./save-slots.js";
@@ -57,9 +58,9 @@ function button(text, onClick, primary = false) {
 
 export function createTownServers({root, stop, blocked, navigate = url => location.assign(url)}) {
   let overlay, body, actions, title, restore, visit = 0, ownVersion, leaving = false, disposed = false;
-  const opener = button("平行宇宙", open);
+  const opener = button(uiText("平行宇宙"), open);
   opener.id = "town-servers-open";
-  opener.title = "查看玩家自架的平行宇宙";
+  opener.title = uiText("查看玩家自架的平行宇宙");
   opener.addEventListener("keydown", event => {
     if (event.key === "Enter" || event.key === " ") event.stopPropagation();
   });
@@ -99,11 +100,11 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
     void showList();
   }
 
-  function row(server, status, onChoose, label = "前往") {
+  function row(server, status, onChoose, label = uiText("前往")) {
     const item = element("li", "town-server");
     const info = element("div", "town-server-info");
     info.append(element("strong", "", server.name), element("span", "town-server-host", new URL(server.url).host));
-    if (server.owner) info.append(element("small", "", `站長：${server.owner}`));
+    if (server.owner) info.append(element("small", "", uiText("站長：{0}", server.owner)));
     if (server.description) info.append(element("p", "", server.description));
     if (status) info.append(status);
     const go = button(label, onChoose);
@@ -114,17 +115,17 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
 
   function describe(status, {state, version}) {
     status.dataset.state = state;
-    const label = {ready: "可攜帶存檔", old: "版本較舊，無法接收存檔", unknown: "無法確認狀態"}[state];
-    status.textContent = version ? `${label} · ${version} 版` : label;
+    const label = {ready: uiText("可攜帶存檔"), old: uiText("版本較舊，無法接收存檔"), unknown: uiText("無法確認狀態")}[state];
+    status.textContent = version ? uiText("{0} · {1} 版", label, version) : label;
   }
 
   async function showList() {
     const turn = ++visit, here = currentSite();
-    title.textContent = "平行宇宙列表";
+    title.textContent = uiText("平行宇宙列表");
     title.focus();
-    const close_ = button("關閉", close);
+    const close_ = button(uiText("關閉"), close);
     actions.replaceChildren(close_);
-    body.replaceChildren(element("p", "town-servers-note", "讀取列表中…"));
+    body.replaceChildren(element("p", "town-servers-note", uiText("讀取列表中…")));
     let servers, failed = false;
     try {
       const [feed, release] = await Promise.all([
@@ -138,23 +139,23 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
     body.replaceChildren();
     const home = originLink(savePrefix());
     if (home && home.site !== here) {
-      body.append(element("h3", "", "返回原本的站點"));
+      body.append(element("h3", "", uiText("返回原本的站點")));
       const list = element("ul", "town-server-list");
-      const origin = {url: home.site, name: servers.find(server => server.url === home.site)?.name ?? "出發站點"};
-      list.append(row(origin, null, () => confirm(origin, {state: "ready"}, true), "返回"));
-      body.append(list, element("h3", "", "其他平行宇宙"));
+      const origin = {url: home.site, name: servers.find(server => server.url === home.site)?.name ?? uiText("出發站點")};
+      list.append(row(origin, null, () => confirm(origin, {state: "ready"}, true), uiText("返回")));
+      body.append(list, element("h3", "", uiText("其他平行宇宙")));
     }
-    body.append(element("p", "town-servers-note", "由玩家自行架設，內容與規則由各站站長決定。"));
+    body.append(element("p", "town-servers-note", uiText("由玩家自行架設，內容與規則由各站站長決定。")));
     const others = servers.filter(server => server.url !== home?.site);
     if (failed) {
-      body.append(element("p", "town-servers-warning", "無法讀取平行宇宙列表，請稍後再試。"));
-      actions.append(button("重試", () => void showList(), true));
+      body.append(element("p", "town-servers-warning", uiText("無法讀取平行宇宙列表，請稍後再試。")));
+      actions.append(button(uiText("重試"), () => void showList(), true));
     } else if (!others.length) {
-      body.append(element("p", "town-servers-empty", "目前沒有登錄的平行宇宙。"));
+      body.append(element("p", "town-servers-empty", uiText("目前沒有登錄的平行宇宙。")));
     } else {
       const list = element("ul", "town-server-list");
       for (const server of others) {
-        const status = element("small", "town-server-status", server.url === here ? "目前所在站點" : "檢查中…");
+        const status = element("small", "town-server-status", server.url === here ? uiText("目前所在站點") : uiText("檢查中…"));
         let known = {state: "unknown"};
         const item = row(server, status, () => confirm(server, known));
         if (server.url === here) item.querySelector("button").disabled = true;
@@ -166,7 +167,7 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
       }
       body.append(list);
     }
-    const help = element("a", "", "如何登錄自己的平行宇宙");
+    const help = element("a", "", uiText("如何登錄自己的平行宇宙"));
     help.href = guide;
     help.target = "_blank";
     help.rel = "noopener noreferrer";
@@ -177,31 +178,31 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
 
   function confirm(server, {state, version}, returning = false) {
     visit++;
-    title.textContent = `${returning ? "返回" : "前往"} ${server.name}`;
+    title.textContent = returning ? uiText("返回 {0}", server.name) : uiText("前往 {0}", server.name);
     const save = currentSave(), characters = save.data[charactersKey];
     const paragraphs = [
       ["town-server-host", server.url],
-      ["", `攜帶內容：${characters.length} 個角色，以及共用的倉庫、寵物、外觀與未完成的關卡。`],
+      ["", uiText("攜帶內容：{0} 個角色，以及共用的倉庫、寵物、外觀與未完成的關卡。", characters.length)],
       ["", returning
-        ? "抵達後會先讓你比對兩邊的進度，確認後才會取代。這個站點的存檔仍會保留。"
-        : "帶走的是副本，這裡的存檔會保留。抵達後請在選角畫面確認匯入。要帶進度回來時，從該站南門的「平行宇宙」選「返回」。"],
-      ["", "如果兩邊都有新進度，只能選擇保留其中一份，無法合併。"],
+        ? uiText("抵達後會先讓你比對兩邊的進度，確認後才會取代。這個站點的存檔仍會保留。")
+        : uiText("帶走的是副本，這裡的存檔會保留。抵達後請在選角畫面確認匯入。要帶進度回來時，從該站南門的「平行宇宙」選「返回」。")],
+      ["", uiText("如果兩邊都有新進度，只能選擇保留其中一份，無法合併。")],
     ];
     if (savePrefix() !== guestPrefix) paragraphs.push(["",
-      "若對方支援 RO Survivors 官方帳號，登入同一帳號就會共用雲端進度，可選「不帶存檔」。"]);
+      uiText("若對方支援 RO Survivors 官方帳號，登入同一帳號就會共用雲端進度，可選「不帶存檔」。")]);
     if (state === "old") paragraphs.push(["town-servers-warning",
-      "這個平行宇宙尚未支援攜帶存檔。請先在選角畫面匯出存檔，再到該站匯入。"]);
+      uiText("這個平行宇宙尚未支援攜帶存檔。請先在選角畫面匯出存檔，再到該站匯入。")]);
     if (state === "unknown") paragraphs.push(["town-servers-warning",
-      "無法確認這個平行宇宙是否能接收存檔。如果抵達後沒有出現確認視窗，請改用匯出／匯入存檔。"]);
+      uiText("無法確認這個平行宇宙是否能接收存檔。如果抵達後沒有出現確認視窗，請改用匯出／匯入存檔。")]);
     if (version && ownVersion && version !== ownVersion) paragraphs.push(["town-servers-warning",
-      `對方是 ${version} 版，這裡是 ${ownVersion} 版。版本不同時，部分角色或關卡可能無法匯入。`]);
-    if (!returning) paragraphs.push(["town-servers-warning", "請勿在平行宇宙的頁面直接輸入官方帳號的密碼或驗證碼。"]);
+      uiText("對方是 {0} 版，這裡是 {1} 版。版本不同時，部分角色或關卡可能無法匯入。", version, ownVersion)]);
+    if (!returning) paragraphs.push(["town-servers-warning", uiText("請勿在平行宇宙的頁面直接輸入官方帳號的密碼或驗證碼。")]);
     const status = element("p", "town-servers-error");
     status.setAttribute("role", "alert");
     body.replaceChildren(...paragraphs.map(([name, text]) => element("p", name, text)), status);
-    const back = button("返回列表", () => void showList());
-    const plain = button("不帶存檔", () => void leave(server, false, status));
-    const carry = button("攜帶存檔前往", () => void leave(server, true, status), true);
+    const back = button(uiText("返回列表"), () => void showList());
+    const plain = button(uiText("不帶存檔"), () => void leave(server, false, status));
+    const carry = button(uiText("攜帶存檔前往"), () => void leave(server, true, status), true);
     carry.disabled = state === "old" || !characters.length;
     actions.replaceChildren(back, plain, carry);
     back.focus();
@@ -214,7 +215,7 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
     leaving = true;
     const buttons = [...actions.children], enabled = buttons.filter(node => !node.disabled);
     for (const node of buttons) node.disabled = true;
-    status.textContent = carrying ? "正在準備存檔…" : "";
+    status.textContent = carrying ? uiText("正在準備存檔…") : "";
     try {
       // The copy left behind must be on disk before this page unloads.
       await progressStorage.flush?.();
@@ -223,8 +224,8 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
     } catch (error) {
       console.error("[private-servers] Could not leave", error);
       status.textContent = error.code === "too-large"
-        ? "存檔太大，無法直接攜帶。請先在選角畫面匯出存檔，再到該站匯入。"
-        : "無法準備存檔，進度未變更。請稍後再試，或改用匯出／匯入存檔。";
+        ? uiText("存檔太大，無法直接攜帶。請先在選角畫面匯出存檔，再到該站匯入。")
+        : uiText("無法準備存檔，進度未變更。請稍後再試，或改用匯出／匯入存檔。");
     }
     // Navigation can also be cancelled by the player.
     leaving = false;
