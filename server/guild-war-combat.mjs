@@ -4,6 +4,7 @@ import {profiles,modifiers,classes} from "./guild-war-data.mjs";
 import {WAR_WEAPONS,warXpNext,MAX_PERSONAL_LEVELS,targetNid} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {chestHand,addChest,lootStats,levelHand,addLevel} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rolls.js";
 import {magicWarded,wizardFireFactor} from "../ro-survivors-frontend-2026-12-02/standalone-abyss-lake.js";
+import {abbeyDamageFactor,controlTime} from "../ro-survivors-frontend-2026-12-02/standalone-nameless-abbey.js";
 
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const basic=p=>WAR_WEAPONS[p.build.gear.weapon].attack;
@@ -137,6 +138,8 @@ function outgoing(p,id,a,m,target,level,at,random){
   if(p.hp<p.mhp*.4)scale*=1+(s.lowHpDamage??0);
   if(a.radius)scale*=1+(s.areaSkillDmg??0);
   scale*=wizardFireFactor(s,id);
+  // Players and the orc raiders are Demi-Human.
+  scale*=abbeyDamageFactor(s,{skill:id,magic:a.school==="magic",human:target.id>0||!!target.kind?.startsWith("orc_")});
   if(target.elite||target.guardianGuild)scale*=1+(s.bossEliteMult??0);
   if(target.guardianGuild)scale*=1+((a.school==="magic"?s.magicBossDamage:s.physicalBossDamage)??0);
   if(a.school==="ranged")scale*=1+(s.xmasRangedPhysicalDamage??0);
@@ -173,7 +176,7 @@ export function createWarCombat({players,targets,level,random,record,strike}){
   }
   function monsterKill(p){
     const {s}=stats.get(p);
-    heal(p,35*(1+(s.potionMult??0)),"monster");
+    heal(p,35*(1+(s.potionMult??0))+(s.killHeal??0),"monster");
     if(s.xmasCookieHeal){
       p.cookieKills=((p.cookieKills??0)+1)%25;
       if(!p.cookieKills)heal(p,p.mhp*s.xmasCookieHeal,"cookie");
@@ -381,9 +384,10 @@ export function createWarCombat({players,targets,level,random,record,strike}){
       const stun=["frost_diver","frost_nova","sandman","lullaby","advanced_glacier_fist","advanced_spiral","advanced_hammer_fall","advanced_meteor_assault"].includes(id)||random()<(s.stunChance??0)?1:0;
       const slow=["decrease_agi","coldbolt","storm_gust","advanced_gravity","advanced_fog"].includes(effect)?1:0;
       if(stun||slow){
-        if(q.id>0&&stun)put(q,"stun",at,stun,{silence:1});
+        const seconds=time=>q.id>0?controlTime(stats.get(q).s,time):time;
+        if(q.id>0&&stun)put(q,"stun",at,seconds(stun),{silence:1});
         else if(q.id<0&&stun)q.stunnedUntil=at+stun*1000;
-        record("control",{to:q.id,stun,slow});
+        record("control",{to:q.id,stun:seconds(stun),slow:seconds(slow)});
       }
     }
   }

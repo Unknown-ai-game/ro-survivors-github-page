@@ -59,7 +59,8 @@ try {
     assert.ok(!paths.includes("/standalone-town.js"));
     assert.ok(!paths.includes("/standalone-party-chat.js"), "party chat loads when joining a battle");
     assert.ok(!paths.includes("/build/collision.wasm"), "no collision download on the title screen");
-    assert.ok(metrics.decodedBytes <= 9_000_000, "decoded title byte budget exceeded");
+    // 9 000 000 until the Nameless Island Abbey (its module, monsters, cards and boss skills).
+    assert.ok(metrics.decodedBytes <= 9_050_000, "decoded title byte budget exceeded");
     // 126: the Snow Festival module (standalone-xmas.js) registers its stage at startup.
     // 127: its cards (standalone-xmas-cards.js) register with the other monster cards.
     // 128: the Dark Lord raid (standalone-dark-lord-raid.js) and Brazilian labels
@@ -67,7 +68,8 @@ try {
     // 129: the Abyss Lake stage and its cards (standalone-abyss-lake.js). The rules of its raid load with the run.
     assert.ok(!paths.includes("/standalone-abyss-raid.js"), "raid rules load when the run starts");
     // 130: battle pacing (standalone-battle-pace.js) is shared by the engine and the renderer.
-    assert.ok(metrics.requests <= 130, "title request budget exceeded");
+    // 131: the Nameless Island Abbey stage and its cards (standalone-nameless-abbey.js).
+    assert.ok(metrics.requests <= 131, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);

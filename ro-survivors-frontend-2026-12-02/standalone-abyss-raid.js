@@ -1,13 +1,13 @@
 import {uiText} from "./standalone-pt-br.js";
 import {DarkLordRaid, threatBattle} from "./standalone-dark-lord-raid.js";
-import {ABYSS_FLOORS, abyssLevel} from "./standalone-abyss-lake.js";
+import {abyssLevel} from "./standalone-abyss-lake.js";
 
-// Abyss Lake as a large expedition: three floors, one boss each, and the same
-// fight for one to five players. Unlike the Dark Lord trial it is a regular
+// Large expeditions with floors (Abyss Lake and Nameless Island Abbey): the stage
+// lists them as `raidFloors`, with one boss each, `mvpTime` is the limit to beat each boss, and the fight is the same for
+// one to five players. Unlike the Dark Lord trial it is a regular
 // expedition in every other way: monsters, level-ups, loot, EXP and clear credit.
-// The game loads this file when a run starts. Menus read standalone-abyss-lake.js.
+// The game loads this file when a run starts. Menus read the module of the stage.
 export const FLOOR_SECS = 180;       // monsters only, then the floor boss
-export const BOSS_SECS = 300;        // to beat each boss before the meteor rain
 export const FLOOR_BREAK = 8;        // to rest and collect after a boss falls
 const SHIELD = Object.freeze({first: 25, every: 45, seconds: 10, share: .04, stun: 5});
 const RUPTURE = 2.6;
@@ -26,6 +26,7 @@ export class AbyssRaid extends DarkLordRaid {
       floor:0, floorAt:0, moveAt:0,
     };
   }
+  get floors() { return this.game.script.raidFloors; }
   get loot() { return this.scale.loot; }
   get boss() { return this.game.bosses.find(b => !b.dead && !b.removed); }
   get floorTime() { return this.state.time - this.state.floorAt; }
@@ -65,7 +66,7 @@ export class AbyssRaid extends DarkLordRaid {
         s.expires = s.time + SHIELD.seconds;
       }
       if (s.shield || s.time < s.stun) boss.busyUntil = g.time + .1;
-    } else if (g.nextBoss > s.floor && s.floor < ABYSS_FLOORS.length - 1) {
+    } else if (g.nextBoss > s.floor && s.floor < this.floors.length - 1) {
       if (!s.moveAt) {
         Object.assign(s, {moveAt:s.time + FLOOR_BREAK, barrier:0, shield:0, stun:0, until:0});
         this.threat.clear();
@@ -80,18 +81,18 @@ export class AbyssRaid extends DarkLordRaid {
   enterFloor() {
     if (this.floor === this.state.floor) return;
     this.floor = this.state.floor;
-    this.game.enterFloor(ABYSS_FLOORS[this.floor]);
+    this.game.enterFloor(this.floors[this.floor]);
   }
   sync(frame) {
     const s = this.state, moving = s.moveAt;
-    if (!Number.isSafeInteger(frame?.floor) || !ABYSS_FLOORS[frame.floor]) return;
+    if (!Number.isSafeInteger(frame?.floor) || !this.floors[frame.floor]) return;
     super.sync(frame);
     if (!this.replica) return;
     if (!moving && s.moveAt) this.game.floorCleared();
     this.enterFloor();
   }
   render() {
-    const s = this.state, name = uiText(ABYSS_FLOORS[s.floor].title);
+    const s = this.state, name = uiText(this.floors[s.floor].title);
     if (!this.effects.status) return;
     const left = end => Math.max(0, end - s.time).toFixed(1) + uiText(" 秒");
     const boss = this.boss;
@@ -109,7 +110,7 @@ export class AbyssRaid extends DarkLordRaid {
     } else if (s.stun > s.time) {
       this.effects.status(threat, uiText("破盾成功！暈眩 ") + left(s.stun), "stun", (s.stun - s.time) / SHIELD.stun, boss, this.tank);
     } else if (s.hit && s.time - s.hitAt < 1.4) {
-      this.effects.status(threat, uiText("破盾失敗・深淵爆發"), "danger", 1, boss, this.tank);
+      this.effects.status(threat, uiText(this.game.script.raidBurst), "danger", 1, boss, this.tank);
     } else {
       this.effects.status(threat, uiText("下次護盾 ") + left(s.barrier), "normal", 0, boss, this.tank);
     }
@@ -158,7 +159,7 @@ export function abyssBattle(Game, effects) {
       if (raid.state.moveAt) return;
       if (nextBoss === raid.state.floor && raid.floorTime >= FLOOR_SECS) this.script.bosses[nextBoss].t = -Infinity;
       super.spawn(dt);
-      if (this.nextBoss > nextBoss) this.mvpUntil = this.time + BOSS_SECS;
+      if (this.nextBoss > nextBoss) this.mvpUntil = this.time + this.script.mvpTime;
     }
     floorCleared() {
       this.mvpUntil = -1;

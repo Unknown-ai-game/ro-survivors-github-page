@@ -38,7 +38,7 @@ export const shellPtBR = {
 // content are passed separately, never looked up or interpreted as templates.
 const labels = {
   ...shellPtBR,
-  // Large expeditions and the Abyss Lake HUD
+  // Large expeditions and their HUD
   "重擊": "Golpe forte",
   "全場震波": "Onda de choque em toda a área",
   "破盾失敗・暗影爆發": "Escudo intacto · Explosão Sombria",
@@ -48,6 +48,7 @@ const labels = {
   "討伐成功！黑暗之王已倒下": "Vitória! O Senhor das Trevas caiu.",
   "大型遠征": "Grande expedição",
   "大型遠征・深淵湖地下洞穴": "Grande expedição · Lago do Abismo",
+  "大型遠征・無名島修道院": "Grande expedição · Abadia sem Nome",
   "1～{0} 人": "1 a {0} jogadores",
   "{0} 樓": "{0}º andar",
   "{0} 層樓 · 三種難度 · 1～3 倍速": "{0} andares · 3 dificuldades · 1× a 3×",
@@ -69,7 +70,7 @@ const labels = {
   "難度不會隨人數改變，單人也能出發。": "A dificuldade é a mesma para qualquer tamanho de grupo. Você também pode jogar a sós. ",
   "可在組隊視窗勾選坦克姿態後按準備。": "Na janela do grupo, você pode ativar a Postura de tanque antes de confirmar que está pronto.",
   "隊長在南門組隊後來此設定目標，最多可邀請 4 名隊友。": "O líder pode formar um grupo no Portão Sul, escolher o destino aqui e convidar até 4 aliados.",
-  "每位頭目限時 5 分鐘。每隔一段時間會張開護盾，10 秒內擊破可暈眩 5 秒，失敗則全隊受到重擊。": "Você tem 5 minutos por chefe. Quando o escudo aparecer, quebre-o em até 10 segundos para atordoar o chefe por 5 segundos. Se falhar, o grupo todo sofrerá um golpe forte.",
+  "每位頭目限時 {0} 分鐘。每隔一段時間會張開護盾，10 秒內擊破可暈眩 5 秒，失敗則全隊受到重擊。": "Você tem {0} minutos por chefe. Quando o escudo aparecer, quebre-o em até 10 segundos para atordoar o chefe por 5 segundos. Se falhar, o grupo todo sofrerá um golpe forte.",
   "會掉寶，也有經驗。中途陣亡或結束，已拿到的寶物和經驗都會保留。中途不存檔，關閉網頁會失去這次收穫。": "Você mantém os itens e a EXP se morrer ou encerrar a expedição. Se fechar a página durante a partida, perderá o que ganhou nela, pois o jogo só salva ao final.",
   "請由隊長設定大型遠征目標。": "Peça ao líder que escolha a grande expedição.",
   "可獨自出發，也可邀請隊友。全員準備後即可出發。": "Jogue a sós ou convide aliados. O grupo pode partir quando todos estiverem prontos.",
@@ -95,10 +96,14 @@ const labels = {
   "討伐成功！": "Vitória!",
   "頭目出現 ": "Chefe em ",
   "破盾失敗・深淵爆發": "Escudo intacto · Explosão do Abismo",
+  "破盾失敗・詛咒爆發": "Escudo intacto · Explosão Amaldiçoada",
   "頭目已倒下！{0} 秒後前往下一層": "Chefe derrotado! Próximo andar em {0} s",
   "深淵湖地下洞穴 1 樓": "Lago do Abismo · 1º andar",
   "深淵湖地下洞穴 2 樓": "Lago do Abismo · 2º andar",
   "深淵湖地下洞穴 3 樓": "Lago do Abismo · 3º andar",
+  "無名島修道院 1樓": "Abadia sem Nome · 1º andar",
+  "無名島修道院 地下1樓": "Abadia sem Nome · 1º subsolo",
+  "無名島修道院 地下2樓": "Abadia sem Nome · 2º subsolo",
   "挑釁鎖定 5 秒。持盾時，自動防禦格擋成功可增加仇恨。": "Provocar atrai o chefe por 5 s. Com um escudo, bloquear um golpe com Bloqueio aumenta a ameaça.",
   "挑釁鎖定 5 秒，霸體期間仇恨 ×3。": "Provocar atrai o chefe por 5 s. Durante Vigor, a ameaça triplica.",
   "大聲吶喊鎖定 5 秒，仇恨 ×3。負重量上升減傷時 ×5。": "Grito de Guerra atrai o chefe por 5 s e triplica a ameaça. Com a redução de dano de Aumentar Capacidade de Carga, a ameaça é multiplicada por 5.",

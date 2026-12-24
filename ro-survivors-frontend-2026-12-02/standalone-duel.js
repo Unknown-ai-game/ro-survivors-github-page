@@ -20,7 +20,7 @@ export function mountDuelBattle({game:g,coop,client,room,native,onStarted=()=>{}
   const active=()=>started&&!finished&&client.online&&snapshot?.startAt!==null&&clock()>=snapshot.startAt;
   function mine(){return snapshot?.players.find(p=>p.mid===client.me);}
   function theirs(){return snapshot?.players.find(p=>p.mid!==client.me);}
-  function build(){return {t:"duelBuild",skills:draft.skills,chests:draft.chests,ready:draft.ready,mhp:g.stats.maxHp,stats:{def:g.stats.def??0,mdef:g.stats.mdef??0,armor:g.stats.armor??0,reduction:g.stats.damageReduction??0,...Object.fromEntries(["magicResist","magicWardChance","spellBreakChance"].map(k=>[k,Math.max(0,Math.min(1,g.stats.ext?.[k]??0))]))}};}
+  function build(){return {t:"duelBuild",skills:draft.skills,chests:draft.chests,ready:draft.ready,mhp:g.stats.maxHp,stats:{def:g.stats.def??0,mdef:g.stats.mdef??0,armor:g.stats.armor??0,reduction:g.stats.damageReduction??0,...Object.fromEntries(["magicResist","magicWardChance","spellBreakChance","controlResist"].map(k=>[k,Math.max(0,Math.min(1,g.stats.ext?.[k]??0))]))}};}
   function announce(){if(loaded&&client.online)client.sendPvp(build());}
   function render(){
     const other=theirs(),own=mine(),complete=duelComplete(draft);

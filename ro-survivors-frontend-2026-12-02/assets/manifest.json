@@ -346,7 +346,15 @@
     "acidus_silver": "sprites/abyss_03/acidus_silver.json",
     "dragon_egg": "sprites/abyss_03/dragon_egg.json",
     "hydrolancer": "sprites/abyss_03/hydrolancer.json",
-    "detale": "sprites/abyss_03/detale.json"
+    "detale": "sprites/abyss_03/detale.json",
+    "zombie_slaughter": "sprites/abbey_03/zombie_slaughter.json",
+    "ragged_zombie": "sprites/abbey_03/ragged_zombie.json",
+    "hell_poodle": "sprites/abbey_03/hell_poodle.json",
+    "banshee": "sprites/abbey_03/banshee.json",
+    "flame_skull": "sprites/abbey_03/flame_skull.json",
+    "necromancer": "sprites/abbey_03/necromancer.json",
+    "fallen_bishop": "sprites/abbey_03/fallen_bishop.json",
+    "beelzebub": "sprites/abbey_03/beelzebub.json"
   },
   "icons": {
     "job_knight": "icons/job_knight.png",
@@ -2489,7 +2497,36 @@
     "abyss_03_detale_move": "sounds/abyss_03/abyss_03_detale_move.wav",
     "abyss_03_detale_attack1": "sounds/abyss_03/abyss_03_detale_attack1.wav",
     "abyss_03_detale_die1": "sounds/abyss_03/abyss_03_detale_die1.wav",
-    "abyss_03_detale_die2": "sounds/abyss_03/abyss_03_detale_die2.wav"
+    "abyss_03_detale_die2": "sounds/abyss_03/abyss_03_detale_die2.wav",
+    "abbey_03_zombie_slaughter_stand": "sounds/abbey_03/abbey_03_zombie_slaughter_stand.wav",
+    "abbey_03_zombie_slaughter_attack": "sounds/abbey_03/abbey_03_zombie_slaughter_attack.wav",
+    "abbey_03_zombie_slaughter_hit": "sounds/abbey_03/abbey_03_zombie_slaughter_hit.wav",
+    "abbey_03_ragged_zombie_stand": "sounds/abbey_03/abbey_03_ragged_zombie_stand.wav",
+    "abbey_03_ragged_zombie_attack": "sounds/abbey_03/abbey_03_ragged_zombie_attack.wav",
+    "abbey_03_ragged_zombie_hit": "sounds/abbey_03/abbey_03_ragged_zombie_hit.wav",
+    "abbey_03_ragged_zombie_die": "sounds/abbey_03/abbey_03_ragged_zombie_die.wav",
+    "abbey_03_hell_poodle_stand": "sounds/abbey_03/abbey_03_hell_poodle_stand.wav",
+    "abbey_03_hell_poodle_attack": "sounds/abbey_03/abbey_03_hell_poodle_attack.wav",
+    "abbey_03_hell_poodle_damage": "sounds/abbey_03/abbey_03_hell_poodle_damage.wav",
+    "abbey_03_hell_poodle_die": "sounds/abbey_03/abbey_03_hell_poodle_die.wav",
+    "abbey_03_whisper_move": "sounds/whisper_move.wav",
+    "abbey_03_banshee_attack": "sounds/abbey_03/abbey_03_banshee_attack.wav",
+    "abbey_03_banshee_damage": "sounds/abbey_03/abbey_03_banshee_damage.wav",
+    "abbey_03_banshee_die": "sounds/abbey_03/abbey_03_banshee_die.wav",
+    "abbey_03_flame_skull_move": "sounds/abbey_03/abbey_03_flame_skull_move.wav",
+    "abbey_03_bigfoot_attack": "sounds/bigfoot_attack.wav",
+    "abbey_03_skel_damage": "sounds/skel_damage.wav",
+    "abbey_03_flame_skull_die": "sounds/abbey_03/abbey_03_flame_skull_die.wav",
+    "abbey_03_necromancer_attack": "sounds/necromancer_attack.wav",
+    "abbey_03_necromancer_die": "sounds/necromancer_die.wav",
+    "abbey_03_fallingbishop_stand": "sounds/abbey_03/abbey_03_fallingbishop_stand.wav",
+    "abbey_03_fallingbishop_attack": "sounds/abbey_03/abbey_03_fallingbishop_attack.wav",
+    "abbey_03_fallingbishop_damage": "sounds/abbey_03/abbey_03_fallingbishop_damage.wav",
+    "abbey_03_fallingbishop_die": "sounds/abbey_03/abbey_03_fallingbishop_die.wav",
+    "abbey_03_chocho_stand1": "sounds/abbey_03/abbey_03_chocho_stand1.wav",
+    "abbey_03_beelzebub__attack": "sounds/abbey_03/abbey_03_beelzebub__attack.wav",
+    "abbey_03_chocho_attack": "sounds/chocho_attack.wav",
+    "abbey_03_chocho_die": "sounds/chocho_die.wav"
   },
   "bgm": {
     "field": "bgm/field.mp3",
@@ -2546,7 +2583,8 @@
     "xmas_fild01": "maps/xmas_fild01/map.json",
     "gl_knt01": "maps/gl_knt01/map.json",
     "gl_prison1": "maps/gl_prison1/map.json",
-    "abyss_lake": "maps/abyss_lake/map.json"
+    "abyss_lake": "maps/abyss_lake/map.json",
+    "nameless_abbey": "maps/nameless_abbey/map.json"
   },
   "characters": {
     "bodies": {
@@ -15565,6 +15603,98 @@
         "_______________________",
         "Type: Card",
         "Compound on: Armor",
+        "Weight: 1"
+      ]
+    },
+    "4145": {
+      "name": "Beelzebub Card",
+      "image": "cards/4145.png",
+      "description": [
+        "Cast speed +15%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
+    "4435": {
+      "name": "Zombie Slaughter Card",
+      "image": "cards/4435.png",
+      "description": [
+        "Damage to Demi-Human monsters and players +3%.",
+        "Recover 3 HP on killing a monster.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Shoes",
+        "Weight: 1"
+      ]
+    },
+    "4436": {
+      "name": "Ragged Zombie Card",
+      "image": "cards/4436.png",
+      "description": [
+        "Damage to Demi-Human monsters and players +3%.",
+        "Critical chance +2%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
+    "4437": {
+      "name": "Hell Poodle Card",
+      "image": "cards/4437.png",
+      "description": [
+        "Critical chance +1%.",
+        "Healing from meat +20%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
+    "4438": {
+      "name": "Banshee Card",
+      "image": "cards/4438.png",
+      "description": [
+        "Soul Strike and Napalm Beat damage +12%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Headgear",
+        "Weight: 1"
+      ]
+    },
+    "4439": {
+      "name": "Flame Skull Card",
+      "image": "cards/4439.png",
+      "description": [
+        "-20% duration of enemy stuns, silence and slows.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Shield",
+        "Weight: 1"
+      ]
+    },
+    "4440": {
+      "name": "Necromancer Card",
+      "image": "cards/4440.png",
+      "description": [
+        "INT +1.",
+        "Magic skill damage +5%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Weapon",
+        "Weight: 1"
+      ]
+    },
+    "4441": {
+      "name": "Fallen Bishop Hibram Card",
+      "image": "cards/4441.png",
+      "description": [
+        "Magic skill damage +6%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Shoes",
         "Weight: 1"
       ]
     }
