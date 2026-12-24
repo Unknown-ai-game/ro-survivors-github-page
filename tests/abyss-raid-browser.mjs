@@ -1,4 +1,5 @@
-// A party larger than an ordinary one climbs down Abyss Lake through a local battle service.
+// A party larger than an ordinary one climbs down a large expedition through a local
+// battle service: Abyss Lake, or the abbey with `abbey_03` as the argument.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -8,8 +9,13 @@ import { chromium } from "playwright";
 import { createPartyServer } from "../server/party-server.mjs";
 import { townRealtimeFixture } from "./fixtures/town-realtime.mjs";
 
+const stageId = process.argv[2] ?? "abyss_03";
+const raid = {
+  abyss_03: { title: "大型遠征・深淵湖地下洞穴", bosses: ["acidus", "hydrolancer", "detale"], arrival: [385.5, 265.5], final: { skill: "Terror del dragón", factor: 2, pushes: true } },
+  abbey_03: { title: "大型遠征・無名島修道院", bosses: ["necromancer", "fallen_bishop", "beelzebub"], arrival: [580.5, 204.5], final: { skill: "Golpe de pulsos", factor: 8 } },
+}[stageId];
 const root = new URL("../", import.meta.url), site = new URL("ro-survivors-frontend-2026-12-02/", root);
-const output = fileURLToPath(new URL("test-results/abyss/", root));
+const output = fileURLToPath(new URL(stageId === "abyss_03" ? "test-results/abyss/" : "test-results/abbey/", root));
 await mkdir(output, { recursive: true });
 const main = await readFile(new URL("build/main-B5fPZH1M.js", site), "utf8");
 const town = JSON.parse(await readFile(new URL("standalone-town-config.json", site), "utf8"));
@@ -85,7 +91,7 @@ try {
   const code = await leader.locator("#party-current-code").inputValue();
   await leader.keyboard.press("Escape");
   await leader.evaluate(() => window.raidTest.dungeons());
-  await leader.locator('#sd-list [data-stage="abyss_03"]').click();
+  await leader.locator(`#sd-list [data-stage="${stageId}"]`).click();
   await leader.locator("#sd-detail").filter({ hasText: "五人強度" }).waitFor();
   assert.equal(await leader.locator("#sd-detail [data-raid-tank]").count(), 0);
   await leader.locator('#sd-detail [data-raid-raid="2"]').click();
@@ -105,7 +111,7 @@ try {
   }
   for (const page of pages) {
     await open(page);
-    await page.locator(".party-trip-text").filter({ hasText: "大型遠征・深淵湖地下洞穴" }).filter({ hasText: "困難" }).filter({ hasText: "2 倍速" }).waitFor();
+    await page.locator(".party-trip-text").filter({ hasText: raid.title }).filter({ hasText: "困難" }).filter({ hasText: "2 倍速" }).waitFor();
     if (page === leader) await page.locator(".standalone-party [data-raid-tank]").check();
     await act(page, "ready").click();
   }
@@ -126,7 +132,7 @@ try {
     return [g.stageId, g.raid.scale.boss, g.raid.state.floor, g.raid.tank, g.difficulty.hp, g.raid.compactRoster,
       g.difficulty.pace, g.raid.loot, Math.round(g.mobDmg / .7 * 100) / 100];
   });
-  assert.deepEqual(setup, pages.map(page => ["abyss_03", 18.8, 0, page === leader, 1, true, 2, 3, 3.2]));
+  assert.deepEqual(setup, pages.map(page => [stageId, 18.8, 0, page === leader, 1, true, 2, 3, 3.2]));
 
   const positions = () => each(() => {
     const g = window.raidTest.world(), cell = g.raid.effects.cell;
@@ -137,7 +143,7 @@ try {
     await all(() => { const g = window.raidTest.world(); return g.raid.boss && document.querySelector("#dark-lord-raid progress:not([hidden])"); });
     const seen = await each(() => { const b = window.raidTest.world().raid.boss; return [b.def.id, b.maxHp, b.def.scale]; });
     assert.equal(new Set(seen.map(String)).size, 1, "everyone faces the same boss");
-    assert.equal(seen[0][0], ["acidus", "hydrolancer", "detale"][floor]);
+    assert.equal(seen[0][0], raid.bosses[floor]);
     return seen[0];
   };
   // Direct hits, so random attacks from the bots do not matter.
@@ -177,7 +183,7 @@ try {
   await all(() => window.raidTest.world().raid.floor === 1);
   const second = await positions();
   assert.equal(new Set(second.map(String)).size, 4, "nobody arrives on top of a teammate");
-  for (const [x, y] of second) assert.ok(Math.hypot(x - 385.5, y - 265.5) < 8, "arrived at " + [x, y]);
+  for (const [x, y] of second) assert.ok(Math.hypot(x - raid.arrival[0], y - raid.arrival[1]) < 8, "arrived at " + [x, y]);
   // Each screen also shows the other three around the arrival point.
   await all(() => {
     const g = window.raidTest.world();
@@ -191,13 +197,13 @@ try {
   await finish();
   await all(() => window.raidTest.world().raid.floor === 2);
   await boss(2);
-  // Dragon Fear throws every player on their own screen, wherever the host runs.
+  // The last boss hits, and Dragon Fear throws, every player on their own screen, wherever the host runs.
   const guestId = await guest.evaluate(() => window.raidTest.world().coop.me);
   await host.evaluate(() => Object.assign(window.raidTest.world().raid.state, { barrier: Infinity, shield: 0, stun: 0 }));
   await guest.evaluate(() => {
     const g = window.raidTest.world(), hurt = g.hurtPlayer.bind(g);
     g.hits = [];
-    g.hurtPlayer = (amount, enemy, ...rest) => { if (enemy?.def.id === "detale") g.hits.push(amount / enemy.damage); hurt(amount, enemy, ...rest); };
+    g.hurtPlayer = (amount, enemy, ...rest) => { if (enemy?.def.boss === "mvp") g.hits.push(amount / enemy.damage); hurt(amount, enemy, ...rest); };
   });
   const from = await guest.evaluate(() => { const { x, y } = window.raidTest.world().player; return { x, y }; });
   await host.evaluate(({ x, y }) => {
@@ -210,28 +216,28 @@ try {
     const b = window.raidTest.world().raid.boss;
     return Math.hypot(b.x - x + 90, b.y - y) < 12;
   }, from);
-  await host.evaluate(id => {
+  await host.evaluate(([id, name]) => {
     const g = window.raidTest.world(), brain = g.bossBrains.get(g.raid.boss);
-    brain.cast(g, brain.skills.findIndex(skill => skill.name === "Terror del dragón"), { mid: id, pos: g.coop.posOf(id) });
-  }, guestId);
-  await guest.waitForFunction(({ x, y }) => {
+    brain.cast(g, brain.skills.findIndex(skill => skill.name === name), { mid: id, pos: g.coop.posOf(id) });
+  }, [guestId, raid.final.skill]);
+  if (raid.final.pushes) await guest.waitForFunction(({ x, y }) => {
     const { player } = window.raidTest.world();
     return Math.hypot(player.x - x, player.y - y) > 120;
   }, from);
-  assert.ok((await guest.evaluate(() => window.raidTest.world().hits)).some(factor => Math.abs(factor - 2) < .02));
+  await guest.waitForFunction(factor => window.raidTest.world().hits.some(hit => Math.abs(hit - factor) < .02), raid.final.factor);
   await finish();
   await Promise.all(pages.map(page => page.locator("#gameover:not(.hidden)").waitFor({ timeout: 45000 })));
-  const results = await each(() => {
+  const results = await each(([stage, mvp]) => {
     const saved = window.raidTest.stored();
-    return { cleared: saved.stagesCleared?.includes("abyss_03"), mvp: saved.mvpsDefeated.includes("detale"),
+    return { cleared: saved.stagesCleared?.includes(stage), mvp: saved.mvpsDefeated.includes(mvp),
       items: saved.inventory.length, hud: document.querySelectorAll("#dark-lord-raid").length };
-  });
+  }, [stageId, raid.bosses[2]]);
   console.log(results);
   assert.ok(results.every(r => r.cleared && r.mvp && r.hud === 0), "everyone is credited");
   assert.ok(results.reduce((sum, r) => sum + r.items, 0) > 0, "the party shares the loot");
   assert.ok(await mage.locator("#go-title").textContent());
   assert.deepEqual(errors, []);
-  console.log("Abyss Lake raid party checks passed");
+  console.log(raid.title + " party checks passed");
 } catch (error) {
   for (const page of pages) if (!page.isClosed()) console.error(await page.evaluate(() => {
     const g = window.raidTest?.world();

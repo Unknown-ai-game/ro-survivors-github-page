@@ -227,7 +227,10 @@ test("guild war uses the current Tower pools and all distinct monster cards, inc
   // Nine Abyss Lake cards.
   assert.deepEqual([4378,4379,4380,4381,4382,4383,4384,4385,4386].map(id=>WAR_CARDS[id].slot),
     ["shoes","headgear","weapon","shoes","armor","armor","accessory","accessory","armor"]);
-  assert.equal(Object.keys(WAR_CARDS).length,181);
+  // Eight Nameless Island Abbey cards.
+  assert.deepEqual([4145,4435,4436,4437,4438,4439,4440,4441].map(id=>WAR_CARDS[id].slot),
+    ["accessory","shoes","accessory","accessory","headgear","shield","weapon","shoes"]);
+  assert.equal(Object.keys(WAR_CARDS).length,189);
 });
 
 test("Tower starts empty and each class can choose its innate skill in any slot",()=>{
