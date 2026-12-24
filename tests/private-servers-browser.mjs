@@ -78,7 +78,12 @@ try {
   }, [chars, value]);
   const select = async () => {
     await page.waitForFunction(() => window.makeSaveFixture && !document.querySelector("#sp-play").disabled, null, {timeout: 60000});
-    if (page.url().includes("#ro-carry=")) await page.locator(".save-carry-notice").waitFor();
+    if (page.url().includes("#ro-carry=")) {
+      const notice = page.locator(".save-carry-notice");
+      await notice.waitFor();
+      assert.equal(await notice.evaluate(node => getComputedStyle(node).position), "absolute", "styled before any input");
+      await page.screenshot({path: results + "arrival-notice.png"});
+    }
     await page.locator("#sp-play").click();
     await page.locator("#charselect:not(.hidden)").waitFor();
   };

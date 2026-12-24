@@ -1,4 +1,10 @@
 {
   "saveCarry": 1,
-  "servers": []
+  "servers": [
+    {
+      "name": "變性宇宙",
+      "url": "https://philqq103-spec.github.io/ro-survivors-github-page/",
+      "description": "在南門找轉性師，可以讓指定的角色轉性。"
+    }
+  ]
 }
