@@ -4,7 +4,7 @@ import {saveHistory} from "./save-history.js";
 import {guestPrefix, savePrefix, writeSaveJSON} from "./save-slots.js";
 
 import {installCloudSave} from "./cloud-save.js";
-import {sameProgress} from "./cloud-save-sync.js";
+import {progressDigest, sameProgress} from "./cloud-save-sync.js";
 
 const format = "ro-survivors-save";
 const version = 1;
@@ -200,6 +200,9 @@ function download(link) {
     trigger.remove();
   }
 }
+
+// A copy of the active slot for the private server list in the south gate.
+export const currentSave = () => makeSave(readProgress(progressStorage));
 
 export function installSaveTransfer({translate, dialog, describeCharacter, describeEquipment, refresh, setPlayBlocked, checkpointRun, pauseProgressSync, friendGame, ...rules}) {
   const actions = document.getElementById("save-transfer-actions");
@@ -456,7 +459,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       "未能取代存檔，原進度已保留。", "Não foi possível substituir o save. O original foi mantido.", "セーブを変更できません。元のセーブは保持されています。");
   }
 
-  async function importSave(save, restoring) {
+  async function importSave(save, restoring, imported) {
     if (!isSelecting() || writing) return;
     const prefix = savePrefix();
     writing = true;
@@ -482,6 +485,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     // File, save code and local history imports require a separate cloud decision.
     window.dispatchEvent(new Event("ro-local-save-replaced"));
     refresh();
+    imported?.();
     showMessage(title, restoring
       ? translate("Partida restaurada.", "Save restored.", "已還原存檔。", "Save restaurado.", "復元しました。")
       : translate("Partida importada.", "Save imported.", "存檔已匯入。", "Save importado.", "セーブを読み込みました。"), backup);
@@ -604,6 +608,165 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     body.insertBefore(note, body.firstChild);
   }
 
+  // A save carried from another site waits in the address bar until the player
+  // decides. Reloading or signing in first must not lose it.
+  async function receiveCarry() {
+    const heading = () => translate("Partida de otro universo paralelo", "Save from a parallel universe", "其他宇宙帶來的存檔",
+      "Save de outro universo paralelo", "別のパラレルワールドのセーブ");
+    const hash = location.hash;
+    const banner = document.createElement("p");
+    banner.className = "save-carry-notice";
+    banner.setAttribute("role", "status");
+    let settled = false, checking = false, carry, arrival, save;
+    const watch = new MutationObserver(() => {
+      banner.hidden = isSelecting();
+      void offer();
+    });
+    function settle() {
+      settled = true;
+      watch.disconnect();
+      banner.remove();
+      if (location.hash === hash) history.replaceState(history.state, "", location.pathname + location.search);
+    }
+    function message(text) {
+      dialog(heading(), "", [{label: okay(), primary: true}]);
+      const note = document.createElement("p");
+      note.textContent = text;
+      document.getElementById("npc-text").append(note);
+    }
+    function compare(relation, local) {
+      const accept = {
+        label: relation === "empty" || relation === "forward"
+          ? translate("Respaldar e importar", "Back up and import", "備份並匯入", "Fazer backup e importar", "バックアップして読み込む")
+          : translate("Usar la partida traída", "Use the carried save", "改用帶來的存檔", "Usar o save trazido", "持ち込んだセーブを使う"),
+        primary: relation === "empty" || relation === "forward",
+        run: () => importSave(save, false, () => {
+          settle();
+          // Loading can normalize a save. Remember the result as well, or an
+          // unplayed copy would later look like new progress.
+          const slot = savePrefix();
+          void Promise.all([progressDigest(save.data), progressDigest(currentSave().data)])
+            .then(digests => carry.recordArrival({arrival, slot, digests}));
+        }),
+      };
+      const keep = {
+        label: relation === "empty"
+          ? translate("No importar", "Do not import", "不匯入", "Não importar", "読み込まない")
+          : translate("Conservar la de aquí", "Keep this site's save", "保留此站進度", "Manter o save deste site", "このサイトのセーブを残す"),
+        primary: relation === "behind",
+        run: () => {
+          settle();
+          carry.recordArrival({arrival, slot: savePrefix()});
+        },
+      };
+      dialog(heading(), "", [keep, accept]);
+      document.querySelector("#npc-options button")?.focus();
+      const body = document.getElementById("npc-text");
+      body.closest(".ro-body").scrollTop = 0;
+      const paragraph = (text, className = "") => {
+        const p = document.createElement("p");
+        p.className = className;
+        p.textContent = text;
+        body.append(p);
+      };
+      paragraph({
+        empty: translate("Este sitio aún no tiene progreso.", "This site has no progress yet.", "此站目前沒有進度，可以直接匯入。",
+          "Este site ainda não tem progresso.", "このサイトにはまだ進行状況がありません。"),
+        forward: translate("La partida traída continúa la de aquí.", "The carried save continues from the one here.",
+          "帶來的存檔延續此站上次的進度，可以更新。", "O save trazido continua o deste site.", "持ち込んだセーブは、このサイトの続きです。"),
+        behind: translate("La partida de aquí es más reciente.", "This site has newer progress than the carried save.",
+          "此站的進度比帶來的存檔新，建議保留。", "O progresso deste site é mais recente.", "このサイトの進行状況のほうが新しいです。"),
+        conflict: translate("Ambas partidas pueden tener progreso distinto. Elige una. No se pueden combinar.",
+          "Both saves may have different progress. Choose one. They cannot be merged.",
+          "兩邊可能各有不同進度，請選擇保留哪一份，無法合併。", "Os dois saves podem ter progresso diferente. Escolha um. Não é possível combiná-los.",
+          "両方に異なる進行状況がある可能性があります。どちらかを選んでください。統合はできません。"),
+      }[relation], relation === "behind" || relation === "conflict" ? "save-warning" : "");
+      paragraph(translate("Traída desde", "Carried from", "帶來的存檔", "Trazido de", "持ち込んだセーブ") + " · " + arrival.from, "save-carry-heading");
+      body.append(summarize(save));
+      if (relation !== "empty") {
+        paragraph(translate("Partida de este sitio", "Save on this site", "此站的存檔", "Save deste site", "このサイトのセーブ"), "save-carry-heading");
+        body.append(summarize(local));
+      }
+      paragraph(translate("La partida actual se guardará en el historial antes de reemplazarla.",
+        "Your current save is backed up in history before it is replaced.",
+        "匯入前會先將此站目前的進度存入「存檔紀錄」。帶出存檔的站點不受影響。",
+        "O save atual será salvo no histórico antes da troca.", "読み込み前に現在のセーブを履歴に保存します。"), "save-note");
+      if (savePrefix() !== guestPrefix) paragraph(translate(
+        "Has iniciado sesión: confirma después la subida en «Partida en la nube».",
+        "You are signed in: confirm the upload in “Cloud save” afterwards.",
+        "目前已登入帳號，匯入後還要到「雲端存檔」確認，才會更新雲端進度。",
+        "Você está conectado: confirme depois o envio em «Save na nuvem».",
+        "ログイン中です。読み込み後、「クラウドセーブ」でアップロードを確認してください。"), "save-note");
+    }
+    async function offer() {
+      if (settled || checking || writing || !isSelecting() || !canRestore()) return;
+      checking = true;
+      try {
+        if (!save) {
+          settle();
+          return message(translate("No se pudo leer la partida traída. No se cambió nada.",
+            "The carried save is damaged or incompatible with this version. Nothing was changed.",
+            "無法讀取帶來的存檔，可能已損毀或與此站版本不相容。此站進度未變更。",
+            "Não foi possível ler o save trazido. Nada foi alterado.", "持ち込んだセーブを読み込めません。変更はありません。"));
+        }
+        const slot = savePrefix(), previous = readProgress(progressStorage);
+        const links = carry.findLinks(arrival);
+        const link = links.find(item => item.slot === slot);
+        // The trip left from another slot here. Importing now would overwrite
+        // the wrong player's progress, so wait for the matching sign-in.
+        if (links.length && !link) {
+          dialog(heading(), "", [
+            {label: translate("Descartar", "Discard", "放棄匯入", "Descartar", "破棄"), run: settle},
+            {label: translate("Cambiar primero", "Switch first", "先去切換", "Trocar antes", "先に切り替える"), primary: true},
+          ]);
+          const note = document.createElement("p");
+          note.textContent = links[0].slot === guestPrefix
+            ? translate("Esta partida salió como invitado. Vuelve al título y entra como invitado.",
+              "This trip started as a guest. Return to the title and play as a guest to continue.",
+              "這份進度是以訪客身分出發的。請先回首頁切換到「訪客」，再進入選角畫面。",
+              "Esta viagem começou como visitante. Volte ao título e entre como visitante.",
+              "ゲストで出発したセーブです。タイトルに戻り、ゲストで入り直してください。")
+            : translate("Esta partida salió desde una cuenta. Inicia sesión con ella primero.",
+              "This trip started from an account. Sign in to that account to continue.",
+              "這份進度是從登入帳號出發的。請先登入原本的帳號，再進入選角畫面。",
+              "Esta viagem começou em uma conta. Entre nela primeiro.", "アカウントから出発したセーブです。先にそのアカウントでログインしてください。");
+          document.getElementById("npc-text").append(note);
+          return;
+        }
+        const local = makeSave(previous);
+        const [localDigest, incomingDigest] = await Promise.all([progressDigest(local.data), progressDigest(save.data)]);
+        if (settled || !canRestore() || slot !== savePrefix() || !sameProgress(previous, readProgress(progressStorage))) {
+          // The save or screen changed while hashing. Compare the new state.
+          setTimeout(offer, 500);
+          return;
+        }
+        const relation = carry.compareArrival({localDigest, incomingDigest, hasLocal: hasProgress(local.data), seen: arrival.seen, link});
+        if (relation !== "same") return compare(relation, local);
+        settle();
+        carry.recordArrival({arrival, slot, digests: [localDigest]});
+        message(translate("Ambos sitios tienen el mismo progreso.", "Both sites already have the same progress.",
+          "兩邊的進度相同，可以直接開始遊玩。", "Os dois sites têm o mesmo progresso.", "両サイトの進行状況は同じです。"));
+      } finally {
+        checking = false;
+      }
+    }
+    try {
+      carry = await import("./save-carry.js");
+      arrival = await carry.readArrival(hash);
+      save = checkedSave(JSON.stringify(arrival.save));
+    } catch (error) {
+      console.error("Carried save", error);
+    }
+    banner.textContent = translate("Partida traída recibida. Confírmala en la selección de personaje.",
+      "Carried save received. Confirm it on the character screen.",
+      "已收到帶來的存檔，請進入選角畫面確認。", "Save trazido recebido. Confirme na seleção de personagem.",
+      "セーブを受け取りました。キャラクター選択画面で確認してください。");
+    document.getElementById("splash").append(banner);
+    for (const id of ["charselect", "charcreate"])
+      watch.observe(document.getElementById(id), {attributes: true, attributeFilter: ["class"]});
+    void offer();
+  }
+
   function updateLabels() {
     exportButton.textContent = exportTitle();
     importButton.textContent = importTitle();
@@ -660,6 +823,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       }
     },
   });
+  if (location.hash.startsWith("#ro-carry=")) void receiveCarry();
   const codeActions = document.getElementById("save-code-actions");
   codeActions.classList.remove("hidden");
   // The character selector also binds Enter to start the game.

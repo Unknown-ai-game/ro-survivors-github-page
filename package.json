@@ -47,6 +47,7 @@
     "test:splash": "node --test tests/standalone-news.test.mjs && node tests/splash-news-browser.mjs",
     "start:rooms": "node services/town-rooms/server.mjs",
     "test:rooms": "node --test tests/standalone-town-rooms.test.mjs && node tests/standalone-town-rooms-browser.mjs",
+    "test:servers": "node --test tests/private-servers.test.mjs && node tests/private-servers-browser.mjs",
     "test:rooms:load": "node tests/standalone-town-rooms-load.mjs",
     "test:ant-hell": "node --test tests/standalone-ant-hell.test.mjs && node tests/ant-hell-browser.mjs",
     "test:world-boss": "node --test tests/standalone-world-boss.test.mjs && node tests/world-boss-browser.mjs && node tests/world-boss-party-browser.mjs",

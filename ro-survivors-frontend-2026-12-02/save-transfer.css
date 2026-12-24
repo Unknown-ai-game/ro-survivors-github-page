@@ -139,3 +139,24 @@
   .save-panel { gap: 5px; }
   .save-code-text { height: 3.2em; }
 }
+
+.save-carry-notice {
+  position: absolute;
+  inset: max(12px, env(safe-area-inset-top)) 12px auto;
+  z-index: 5;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 8px 14px;
+  border-radius: 6px;
+  color: #172e50;
+  background: #f4f7ff;
+  border: 1px solid var(--ro-line);
+  box-shadow: 0 2px 8px #0005;
+  text-align: center;
+  pointer-events: none;
+}
+.save-carry-notice[hidden] { display: none; }
+#npc-text > .save-carry-heading { color: var(--ro-blue-2); font-weight: 800; }
+@media (max-width: 640px) { .save-carry-notice { top: calc(max(12px, env(safe-area-inset-top)) + 44px); } }
