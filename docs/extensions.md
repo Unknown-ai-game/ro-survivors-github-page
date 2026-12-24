@@ -22,6 +22,10 @@ const mods = [p2p, fullarea, fieldStudy];
 
 `fullarea` 讓暴風雪、怒雷強擊與隕石術每一擊都命中當下仍在施放範圍內的敵人。特效與擊退來源沿用隨機落點，單次傷害與攻擊次數維持原值。敵人留在範圍內會受到更多次傷害。網址加上 `?nomod=fullarea` 即可恢復原先的落點判定。
 
+### 單人倍速戰鬥的省效能更新
+
+[standalone-battle-pace.js](../ro-survivors-frontend-2026-12-02/standalone-battle-pace.js) 直接整合在引擎，不屬於上方清單。單人戰鬥的一張畫面需要計算兩次以上時，移動、碰撞、傷害與掉落照樣逐次計算，怪物貼圖、特效、鏡頭與天氣只在最後更新一次。觸控裝置在 2×、3× 持續跑不順時，會依序限制為 30 張 1 倍、30 張 0.75 倍、20 張 0.6 倍解析度，等級保留到分頁關閉。切回 1× 或離開戰鬥即恢復玩家設定，存檔的設定不變。組隊、公會戰、世界王與 PvP 不啟用。網址加上 `?nomod=mobile-speed` 可停用並比較。
+
 ## API 第 1 版
 
 | 欄位 | 約定 |
@@ -70,7 +74,7 @@ const mods = [p2p, fullarea, fieldStudy];
 
 ## 載入與驗證
 
-- 一般遊玩不需要額外工具。重新建置素材前執行 `npm ci`，並安裝提供 `cwebp` 的 WebP 工具（本次使用 1.6.0）。修改靜態匯入、素材或 `assets/manifest.json` 後執行 `npm run build:startup`，一併提交 `index.html` 的模組提示、索引、`assets/packs/` 與 `assets/parade/` 的變更。新增繪圖引擎用的圖示時也要更新 `battleIcons`。
+- 一般遊玩不需要額外工具。重新建置素材前執行 `npm ci`，並安裝提供 `cwebp` 的 WebP 工具（本次使用 1.6.0）。修改靜態匯入、素材或 `assets/manifest.json` 後執行 `npm run build:startup`，一併提交 `index.html` 的模組提示、索引、`assets/packs/` 與 `assets/parade/` 的變更。新增繪圖引擎用的圖示時也要更新 `battleIcons`。這是主專案的做法。Fork 只想換素材時，改用 [`custom-assets/`](custom-assets.md)，不需要工具，也不要提交重新建置的圖包，以免 Auto Sync 衝突。
 - 首頁巡遊只讀取顯示方向的步行影格，個人頭像只需單格。南門模組於進入時載入。廣場仍會載入場景、角色、NPC 等當下需要的素材。
 - 有本機角色時，首頁可操作後會背景讀取選角站姿包。選角只使用正面影格與原本的調色盤，只有選中的角色會按需讀取行走或戰鬥準備動作。動作下載失敗時保留站姿。若站姿包無法使用，會回退到原本的角色部件載入器。角色存檔不儲存圖片。
 - 建置時 `scripts/build-character-previews.mjs` 以 `pngjs` 讀取原始部件，透過 `poseGroup` 將選角動作分組。新增部件路徑格式時請檢查分組規則，執行 `npm run build:startup` 和 `node --test tests/character-previews.test.mjs`，驗證素材清單都有對應預覽。
