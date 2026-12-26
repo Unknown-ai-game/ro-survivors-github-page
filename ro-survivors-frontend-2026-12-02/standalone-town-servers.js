@@ -71,14 +71,7 @@ function button(text, onClick, primary = false) {
 }
 
 export function createTownServers({root, stop, blocked, navigate = url => location.assign(url)}) {
-  let overlay, body, actions, title, restore, visit = 0, ownVersion, leaving = false, disposed = false;
-  const opener = button(uiText("平行宇宙"), open);
-  opener.id = "town-servers-open";
-  opener.title = uiText("查看玩家自架的平行宇宙");
-  opener.addEventListener("keydown", event => {
-    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-  });
-  root.querySelector(".town-heading-tools").append(opener);
+  let overlay, body, actions, title, restore, visit = 0, ownVersion, leaving = false, disposed = false, stalled;
 
   function close() {
     if (leaving) return;
@@ -199,7 +192,7 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
       ["", uiText("攜帶內容：{0} 個角色，以及共用的倉庫、寵物、外觀與未完成的關卡。", characters.length)],
       ["", returning
         ? uiText("抵達後會先讓你比對兩邊的進度，確認後才會取代。這個站點的存檔仍會保留。")
-        : uiText("帶走的是副本，這裡的存檔會保留。抵達後請在選角畫面確認匯入。要帶進度回來時，從該站南門的「平行宇宙」選「返回」。")],
+        : uiText("帶走的是副本，這裡的存檔會保留。抵達後請在選角畫面確認匯入。要帶進度回來時，在該站南門開啟平行宇宙列表，選「返回」。")],
       ["", uiText("如果兩邊都有新進度，只能選擇保留其中一份，無法合併。")],
     ];
     if (savePrefix() !== guestPrefix) paragraphs.push(["",
@@ -227,6 +220,7 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
     const reason = blocked();
     if (reason) { status.textContent = reason; return; }
     leaving = true;
+    clearTimeout(stalled);
     const buttons = [...actions.children], enabled = buttons.filter(node => !node.disabled);
     for (const node of buttons) node.disabled = true;
     status.textContent = carrying ? uiText("正在準備存檔…") : "";
@@ -234,7 +228,14 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
       // The copy left behind must be on disk before this page unloads.
       await progressStorage.flush?.();
       const url = carrying ? await departure({site: server.url, slot: savePrefix(), save: currentSave()}) : server.url;
-      if (!disposed) navigate(url);
+      if (!disposed) {
+        status.textContent = uiText("存檔已備妥，正在前往…");
+        navigate(url);
+        // The browser reports nothing when it stalls before changing pages.
+        stalled = setTimeout(() => {
+          if (status.isConnected) status.textContent = uiText("瀏覽器還沒離開這一頁，存檔沒有變動。請先停止載入，再試一次。還是不行的話，可在選角畫面複製存檔碼，再到該站貼上。");
+        }, 8000);
+      }
     } catch (error) {
       console.error("[private-servers] Could not leave", error);
       status.textContent = error.code === "too-large"
@@ -248,12 +249,14 @@ export function createTownServers({root, stop, blocked, navigate = url => locati
 
   return {
     get open() { return Boolean(overlay); },
+    // The South Gate NPC that opens the list.
+    service: {id: "universe", sheet: "npc_beta_guard", name: uiText("平行宇宙嚮導"), action: uiText("與平行宇宙嚮導交談"), open},
     destroy() {
       disposed = true;
+      clearTimeout(stalled);
       visit++;
       overlay?.remove();
       overlay = null;
-      opener.remove();
     },
   };
 }

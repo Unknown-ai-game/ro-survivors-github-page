@@ -94,8 +94,14 @@ try {
   };
   const enterTown = async () => {
     await page.locator("#btn-town").click();
-    await page.locator("#town-servers-open").waitFor({timeout: 60000});
+    await guide.waitFor({state: "attached", timeout: 60000});
     await page.locator("#loading").waitFor({state: "hidden", timeout: 60000});
+  };
+  // The character walks from the arrival point to the guide by the gate.
+  const guide = page.locator('[data-town-service="universe"]');
+  const talk = async () => {
+    await guide.click();
+    await page.locator(".town-servers-overlay").waitFor({timeout: 20000});
   };
   // The town itself is covered twice below. Other trips start from the module.
   const travel = async to => {
@@ -113,7 +119,7 @@ try {
   await select();
   await page.evaluate(() => window.makeSaveFixture());
   await enterTown();
-  await page.locator("#town-servers-open").click();
+  await talk();
   const overlay = page.locator(".town-servers-overlay");
   await overlay.locator('[data-state="ready"]').waitFor();
   await overlay.locator('[data-state="old"]').waitFor();
@@ -128,7 +134,7 @@ try {
   await page.screenshot({path: results + "town-mobile.png"});
   await page.setViewportSize({width: 1200, height: 850});
   await page.screenshot({path: results + "town.png"});
-  await page.locator("#town-servers-open").click();
+  await talk();
   await overlay.locator('[data-state="old"]').waitFor();
   await overlay.getByRole("button", {name: "前往：舊版平行宇宙"}).click();
   assert.ok(await overlay.getByRole("button", {name: "攜帶存檔前往"}).isDisabled(), "an old site would lose the save silently");
@@ -136,20 +142,34 @@ try {
   await overlay.locator('[data-state="ready"]').waitFor();
   await overlay.getByRole("button", {name: "前往：菲爾的平行宇宙"}).click();
   await page.screenshot({path: results + "confirm.png"});
-  await overlay.getByRole("button", {name: "攜帶存檔前往"}).click();
+  // A browser may stall before it leaves. The player must learn what to do.
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  await page.route(B, async route => { await held; await route.fallback(); }, {times: 1});
+  // Locators wait for the held navigation, so the page itself takes the notes.
+  const stalled = await overlay.getByRole("button", {name: "攜帶存檔前往"}).evaluate(node => new Promise(resolve => {
+    const status = document.querySelector(".town-servers-error"), seen = [];
+    new MutationObserver(() => {
+      seen.push(status.textContent);
+      if (status.textContent.startsWith("瀏覽器還沒離開")) resolve({seen, retry: !node.disabled});
+    }).observe(status, {childList: true});
+    node.click();
+  }));
+  assert.deepEqual(stalled.seen.map(value => value.slice(0, 7)), ["正在準備存檔…", "存檔已備妥，正", "瀏覽器還沒離開"]);
+  assert.ok(stalled.retry, "the player can try again");
+  release();
   await page.waitForURL(url => url.href.startsWith(B + "#ro-carry="));
 
   await select();
-  await text.filter({hasText: "此站目前沒有進度"}).waitFor();
-  assert.equal(await level(), undefined, "nothing changes before the player confirms");
+  // An empty guest slot has nothing to lose, so the save is taken at once.
+  await text.filter({hasText: "此站原本沒有進度，已直接採用從 " + A + " 帶來的存檔"}).waitFor();
   await page.screenshot({path: results + "arrival.png"});
-  await choose("備份並匯入");
   await imported();
   assert.equal(await level(), 12);
 
   await setLevel(20);
   await enterTown();
-  await page.locator("#town-servers-open").click();
+  await talk();
   await overlay.getByRole("button", {name: "返回：本站"}).click();
   await overlay.getByRole("button", {name: "攜帶存檔前往"}).click();
   await page.waitForURL(url => url.href.startsWith(A + "#ro-carry="));

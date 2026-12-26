@@ -456,7 +456,7 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
   quickEntry.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")event.stopPropagation();});
   syncQuickEntry();
   if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI,onQuick:quickParty?chooseQuick:null,getQuick:()=>quickParty});
-  if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services,context:{
+  if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services:[...services,servers.service],context:{
     solo:(title,launch)=>requestSoloLaunch({getParty:()=>partyUI,showDialog:captain?.showDialog??party?.showDialog,title,launch}),
     getParty:()=>partyUI,
   }});

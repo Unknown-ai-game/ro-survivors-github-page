@@ -459,7 +459,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       "未能取代存檔，原進度已保留。", "Não foi possível substituir o save. O original foi mantido.", "セーブを変更できません。元のセーブは保持されています。");
   }
 
-  async function importSave(save, restoring, imported) {
+  async function importSave(save, restoring, imported, from) {
     if (!isSelecting() || writing) return;
     const prefix = savePrefix();
     writing = true;
@@ -486,6 +486,12 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     window.dispatchEvent(new Event("ro-local-save-replaced"));
     refresh();
     imported?.();
+    // Nothing was here before, so there is no backup worth offering.
+    if (from) return showMessage(title, translate("Partida importada. Este sitio no tenía progreso, así que se usó la traída desde {0}.",
+      "Save imported. This site had no progress, so the save carried from {0} is now used.",
+      "存檔已匯入。此站原本沒有進度，已直接採用從 {0} 帶來的存檔。",
+      "Save importado. Este site não tinha progresso, então o save trazido de {0} foi usado.",
+      "セーブを読み込みました。このサイトには進行状況がなかったため、{0} から持ち込んだセーブを使います。").replace("{0}", () => from));
     showMessage(title, restoring
       ? translate("Partida restaurada.", "Save restored.", "已還原存檔。", "Save restaurado.", "復元しました。")
       : translate("Partida importada.", "Save imported.", "存檔已匯入。", "Save importado.", "セーブを読み込みました。"), backup);
@@ -634,20 +640,21 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       note.textContent = text;
       document.getElementById("npc-text").append(note);
     }
+    const accepted = () => {
+      settle();
+      // Loading can normalize a save. Remember the result as well, or an
+      // unplayed copy would later look like new progress.
+      const slot = savePrefix();
+      void Promise.all([progressDigest(save.data), progressDigest(currentSave().data)])
+        .then(digests => carry.recordArrival({arrival, slot, digests}));
+    };
     function compare(relation, local) {
       const accept = {
         label: relation === "empty" || relation === "forward"
           ? translate("Respaldar e importar", "Back up and import", "備份並匯入", "Fazer backup e importar", "バックアップして読み込む")
           : translate("Usar la partida traída", "Use the carried save", "改用帶來的存檔", "Usar o save trazido", "持ち込んだセーブを使う"),
         primary: relation === "empty" || relation === "forward",
-        run: () => importSave(save, false, () => {
-          settle();
-          // Loading can normalize a save. Remember the result as well, or an
-          // unplayed copy would later look like new progress.
-          const slot = savePrefix();
-          void Promise.all([progressDigest(save.data), progressDigest(currentSave().data)])
-            .then(digests => carry.recordArrival({arrival, slot, digests}));
-        }),
+        run: () => importSave(save, false, accepted),
       };
       const keep = {
         label: relation === "empty"
@@ -741,6 +748,9 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
           return;
         }
         const relation = carry.compareArrival({localDigest, incomingDigest, hasLocal: hasProgress(local.data), seen: arrival.seen, link});
+        // A guest slot without progress has nothing to lose. An account still
+        // asks, because its cloud save may hold more than this browser does.
+        if (relation === "empty" && slot === guestPrefix) return void importSave(save, false, accepted, arrival.from);
         if (relation !== "same") return compare(relation, local);
         settle();
         carry.recordArrival({arrival, slot, digests: [localDigest]});
