@@ -297,3 +297,31 @@
   .town-war-news strong { font-size: 14px; }
   .town-war-news span { font-size: 12px; }
 }
+
+/* Private servers: a list, then one confirmation, in the same window. */
+#south-gate-town .town-servers-overlay { position: fixed; inset: 0; z-index: 8; pointer-events: auto; display: flex; align-items: center; justify-content: center; padding: 12px; background: #18345e40; zoom: 1; }
+#south-gate-town .town-servers-window { display: flex; flex-direction: column; width: min(520px, 100%); max-height: 100%; margin: 0; overflow: hidden; text-align: left; }
+.town-servers-window .ro-title { display: flex; align-items: center; gap: 8px; flex: none; }
+.town-servers-window .ro-title h2 { margin: 0; font: inherit; min-width: 0; overflow-wrap: anywhere; }
+#south-gate-town .town-servers-window .ro-title h2:focus { outline: none; }
+.town-servers-body { min-height: 0; overflow-y: auto; padding: 14px 16px; background: #f4f7fc; overflow-wrap: anywhere; }
+.town-servers-body h3 { margin: 0 0 8px; font-size: 14px; color: #284d91; }
+.town-servers-body > p { margin: 0 0 10px; }
+.town-servers-body > :last-child { margin-bottom: 0; }
+.town-servers-note { color: #4a5f79; font-size: 13px; }
+.town-servers-note a { color: #284d91; }
+.town-servers-empty { padding: 18px 0; text-align: center; }
+.town-servers-warning, .town-servers-error { color: #8c3d26; font-weight: 700; }
+.town-servers-error:empty { display: none; }
+.town-server-list { display: grid; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.town-server { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #bdcce8; border-radius: 6px; background: #fff; }
+.town-server-info { display: grid; gap: 2px; min-width: 0; }
+.town-server-info p { margin: 2px 0; }
+.town-server-info small { font-size: 12px; color: #4a5f79; }
+.town-server-host { color: #4a5f79; font-size: 13px; }
+.town-server-info .town-server-status[data-state="ready"] { color: #206446; }
+.town-server-info .town-server-status[data-state="old"],
+.town-server-info .town-server-status[data-state="unknown"] { color: #8c3d26; }
+#south-gate-town .town-server .ro-btn { margin: 0; min-height: 40px; white-space: nowrap; }
+.town-servers-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+#south-gate-town .town-servers-actions .ro-btn { margin: 0; min-height: 40px; }

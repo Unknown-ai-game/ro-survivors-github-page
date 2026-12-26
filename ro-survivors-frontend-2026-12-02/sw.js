@@ -199,10 +199,13 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(manifest(req));
     return;
   }
-  // Public letters can arrive between game releases. Fall back to the last
-  // list when offline or when a host returns an HTML error page.
-  if (url.pathname === SCOPE.pathname + 'mail.json') {
-    e.respondWith(networkFirst(req, SHELL, async res => Array.isArray(await res.clone().json())));
+  // Public letters and private servers can change between game releases. Fall
+  // back to the last list when offline or when a host returns an HTML error page.
+  if (url.pathname === SCOPE.pathname + 'mail.json' || url.pathname === SCOPE.pathname + 'private-servers.json') {
+    e.respondWith(networkFirst(req, SHELL, async res => {
+      const list = await res.clone().json();
+      return Array.isArray(list) || Array.isArray(list?.servers);
+    }));
     return;
   }
   if (url.pathname === SCOPE.pathname + COLLISION) {

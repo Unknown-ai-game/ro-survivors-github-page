@@ -10201,7 +10201,7 @@ function talkToPresetKafra(characterId) {
   try { localStorage.setItem(PRESET_KAFRA_SEEN, "1"); } catch {}
 }
 // South Gate services reuse the original panels. standalone-town-services.js places them.
-const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_kafra","npc_stylist","npc_librarian","npc_postman","npc_lantern_girl","npc_santa"];
+const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_kafra","npc_stylist","npc_librarian","npc_postman","npc_beta_guard","npc_lantern_girl","npc_santa"];
 // The festival host, Santa and Ms008 start their battle from here and come back here.
 function southGateServices(characterId, onBack, specialDungeonParts, postman, modNpcs) {
   const refresh = () => void tc(characterId);

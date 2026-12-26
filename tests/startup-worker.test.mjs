@@ -154,12 +154,13 @@ test("a damaged optional module is discarded and only the deployed bytes may rep
   assert.equal(stored, null);
 });
 
-test("new public letters arrive without a worker update and survive an offline visit", async () => {
+for (const [file, event] of [["mail.json", '[{"id":"event"}]'], ["private-servers.json", '{"saveCarry":1,"servers":[]}']])
+test(`new public lists in ${file} arrive without a worker update and survive an offline visit`, async () => {
   const source = (await readFile(new URL("../ro-survivors-frontend-2026-12-02/sw.js", import.meta.url), "utf8"))
     .replace("JSON.parse(atob('__PRECACHE__'))", "[]");
   const scope = "https://game.test/fork/";
   const self = {registration:{scope}, addEventListener(name, handler) { this[name] = handler; }};
-  let cached = "[]", response = '[{"id":"event"}]';
+  let cached = "[]", response = event;
   vm.runInNewContext(source, {
     self, URL, Response, AbortController, setTimeout, clearTimeout, caches:{open:async () => ({
       match:async () => new Response(cached),
@@ -172,7 +173,7 @@ test("new public letters arrive without a worker update and survive an offline v
   });
   async function load() {
     let result;
-    self.fetch({request:new Request(new URL("mail.json",scope)),respondWith:value => { result = value; }});
+    self.fetch({request:new Request(new URL(file,scope)),respondWith:value => { result = value; }});
     return (await result).text();
   }
   const expected = response;

@@ -15,9 +15,11 @@ export const TOWN_GATE_DX = -4.5;
 // players arrive between them, as at the fountain. dir faces the path.
 // The special dungeon NPC stands against the wall behind the festival host.
 // Offset it to the east so the host's label clears its sprite. Santa (the Snow
-// Festival) stands to the host's right, as in the fountain plaza.
+// Festival) stands to the host's right, as in the fountain plaza. The guide to
+// the parallel universes stands by the gate, across the path from the host.
 export const TOWN_PLAZA_LAYOUT = Object.freeze({
   event: { x: 9, y: -23, dir: 0 },
+  universe: { x: -7, y: -18, dir: 7 },
   festival: { x: 7, y: -18, dir: 1 },
   xmas: { x: 12, y: -18, dir: 1 },
   chronicle: { x: -4, y: -15, dir: 7 },

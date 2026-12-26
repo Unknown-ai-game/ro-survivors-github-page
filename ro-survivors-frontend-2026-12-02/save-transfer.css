@@ -139,3 +139,5 @@
   .save-panel { gap: 5px; }
   .save-code-text { height: 3.2em; }
 }
+
+#npc-text > .save-carry-heading { color: var(--ro-blue-2); font-weight: 800; }

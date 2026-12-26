@@ -13,6 +13,7 @@ import { createNativeTownChat } from "./standalone-town-chat.js";
 import { createWhisperIdentity } from "./standalone-town-whisper.js";
 import { createRemoteMotion, createMotionGate } from "./standalone-town-motion.js";
 import { createTownRooms } from "./standalone-town-rooms.js";
+import { createTownServers } from "./standalone-town-servers.js";
 import {watchLocalProfile} from "./cloud-save.js";
 import {townFriendService} from "./standalone-friends.js";
 import {guildService, paintGuildBadge} from "./standalone-guilds.js";
@@ -168,7 +169,7 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
   const whisperIdentity = await (townFriendService?.officialTown?.() ?? createWhisperIdentity());
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
-  let disposed = false, network = null, bootGeneration = 0, rooms = null;
+  let disposed = false, network = null, bootGeneration = 0, rooms = null, servers = null;
   let partyUI = null,pvpChallenges=null,partyPresence="";
   function refreshPartyPresence(){const next=JSON.stringify([pvpChallenges?.presence(),pvpChallenges?.busy]);if(next!==partyPresence){partyPresence=next;void network?.refresh?.();}}
   let captainUI = null;
@@ -190,6 +191,11 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
   const ui = createUI(lobby, area, onExit, () => { partyUI?.editingCharacter(); onCharacter(); }, () => void boot(), chatUI);
   rooms = createTownRooms({lobby,root:ui.root,identity:whisperIdentity,name,
     stop:()=>{lobby.keys.clear();lobby.movePath=null;},notify:text=>chatUI.system(text)});
+  servers = createTownServers({root: ui.root, stop: () => { lobby.keys.clear(); lobby.movePath = null; },
+    // Leaving the page would silently drop teammates or a running match.
+    blocked: () => partyUI?.working || partyUI?.room ? uiText("請先離開目前隊伍，再前往其他站點。")
+      : quickParty?.seeking ? uiText("請先取消快速組隊，再前往其他站點。")
+      : pvpChallenges?.busy ? uiText("請先結束目前的對戰邀請，再前往其他站點。") : null});
   const inspector = inspect ? createTownInspect({getNetwork:()=>network,readProfile:inspect.profile,system:chatUI.system,
     show:(peerName,peerLook,profile)=>{lobby.keys.clear();lobby.movePath=null;inspect.show(peerName,peerLook,profile);}}) : null;
   const challengeView=party?mountTownPvpChallengeView({root:document.getElementById("lobby-ui"),lobby,onAccept:()=>void pvpChallenges?.accept(),onDecline:()=>pvpChallenges?.decline(),onCancel:()=>pvpChallenges?.cancel()}):null;
@@ -405,6 +411,7 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
       warNotices?.destroy();
       worldBossTicker?.destroy();
       rooms.dispose();
+      servers.destroy();
       whisperIdentity.close?.();
       lobby.setAvatar = nativeSetAvatar;
       restoreCamera();
@@ -450,7 +457,7 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
   quickEntry.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")event.stopPropagation();});
   syncQuickEntry();
   if(!disposed&&captain)captainUI=mountTownCaptain({...captain,lobby,area,getParty:()=>partyUI,onQuick:quickParty?chooseQuick:null,getQuick:()=>quickParty});
-  if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services,context:{
+  if(!disposed&&services)servicesUI=mountTownServices({lobby,area,services:[...services,servers.service],context:{
     solo:(title,launch)=>requestSoloLaunch({getParty:()=>partyUI,showDialog:captain?.showDialog??party?.showDialog,title,launch}),
     getParty:()=>partyUI,
   }});

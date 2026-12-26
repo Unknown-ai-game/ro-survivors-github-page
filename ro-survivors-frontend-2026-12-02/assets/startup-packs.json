@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "manifestHash": "5b0c97f6d334acb91f10f84015add2ebe9c10458f3cd9e3c687478ae8f4a09db",
+  "manifestHash": "a2ed8441b799dcea8a59cfa9f4ee3768b30a4f5c7004834b75238bedc9ff52d4",
   "silentMaps": [
     "prt_fild08",
     "prontera",
@@ -483,8 +483,8 @@
         ]
       },
       {
-        "file": "packs/entry-faces-5283f093f7f0c7b2.bin",
-        "sha256": "5283f093f7f0c7b21ae385a3ab50f3a9090e1c8aa2dde7dcf3901b0188c4fdc4",
+        "file": "packs/entry-faces-2ad923cf5214d958.bin",
+        "sha256": "2ad923cf5214d958d720482100d17e375faad3f001752831ec532ce17c9de611",
         "keys": [
           "khalitzburg",
           "killer_mantis",
@@ -531,6 +531,7 @@
           "nine_tail_pet",
           "novus",
           "novus_yellow",
+          "npc_beta_guard",
           "npc_bishop",
           "npc_butler",
           "npc_cook",
@@ -1802,19 +1803,19 @@
     }
   },
   "startup": {
-    "entries": 412,
+    "entries": 414,
     "packs": [
       {
-        "file": "packs/startup-94871715162b6622.bin",
-        "sha256": "94871715162b6622422f2c86c038a52a0b4299dca1777762b6ce9e2c186956be"
+        "file": "packs/startup-28aa6e117079370b.bin",
+        "sha256": "28aa6e117079370b3e37eb0f7ae7cb74220869e2b28c368a0ba157021d79e854"
       },
       {
-        "file": "packs/startup-8673f29d921d4a85.bin",
-        "sha256": "8673f29d921d4a85ea59aa726b2e39947bb3429f5041ce8ef0401f9b83d52767"
+        "file": "packs/startup-4be7adea53f60f93.bin",
+        "sha256": "4be7adea53f60f931baabc4ab1bed5e0eef733d3b8549d41d7d5ea58a1adb4df"
       },
       {
-        "file": "packs/startup-5e62008b8d3623c6.bin",
-        "sha256": "5e62008b8d3623c60d2e2dfec3daaf98fc2100412020f9bf71f96d531c69ce5b"
+        "file": "packs/startup-74e4f9aabee64897.bin",
+        "sha256": "74e4f9aabee6489732297a17cb765799b09b19546234fd51026eddb50ac5eb97"
       }
     ]
   },
