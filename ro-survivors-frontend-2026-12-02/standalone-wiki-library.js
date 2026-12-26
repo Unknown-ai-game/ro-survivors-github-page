@@ -1,17 +1,20 @@
 import { advancedSkillsFor } from "./standalone-advanced-skills.js";
 import { extensions } from "./extensions/index.js";
 import { ALICE_PET, KNIGHTS_ID, KNIGHTS_STAGE, PRISON_ID } from "./standalone-glast-heim.js";
+import { SPHINX_ID } from "./standalone-sphinx.js";
+import { TURTLE_ID } from "./standalone-turtle-island.js";
 import { ABYSS_ID } from "./standalone-abyss-lake.js";
 import { glastAdvancement } from "./standalone-glast-heim-story.js";
 import { AWAKENING, AWAKENING_JOBS } from "./standalone-awakening.js";
-import { isRaidStage, PARTY_LIMIT, PARTY_STAGES } from "./standalone-party-protocol.js";
+import { isRaidStage, PARTY_LIMIT, RAID_LIMIT, PARTY_STAGES } from "./standalone-party-protocol.js";
 import { QUICK_PARTY_STAGES, QUICK_PARTY_PACE, QUICK_PARTY_WAIT } from "./standalone-town-quick-party.js";
 import { TIME_STOP } from "./standalone-time-stop.js";
-import { MAYA_CARD, MAYA_WORLD_LOOT, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_BURROW_BONUS,
+import { BOSSES, bossOf, WORLD_BOSS_PHASES, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_BURROW_BONUS,
   WORLD_BOSS_POINTS_PER_BAR, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE } from "./standalone-world-boss-protocol.js";
 import { FURY_SECONDS, BOSS_FURY_MULTIPLIER } from "./standalone-boss-fury.js";
 import { ARENA_CAP } from "./standalone-world-boss-arena-protocol.js";
 import { ANT_NEST_WORLD_WAVES, MAYA_EGGS, MAYA_PHASES, WORLD_BOSS_BURROW_LOOT_CHANCE } from "./standalone-ant-hell.js";
+import { PHREEONI, SOGRAT_WAVES } from "./standalone-phreeoni.js";
 import { PVP_SECONDS, PVP_DELAY_MS, PVP_FORWARD_HP, PVP_FORWARD_DAMAGE, PVP_CHEST_SECONDS, PVP_TRIP } from "./standalone-pvp-protocol.js";
 import { STANDALONE_TOWER_RESUME_WINDOW } from "./standalone-tower.js";
 import { ADVANCED_DAMAGE_NEWS } from "./standalone-wiki-news.js";
@@ -39,7 +42,7 @@ export function createWikiLibrary(data) {
     [group.basics,["news","start","plaza","saves","more"]],
     [group.world,["stages","monsters","festival","special","tower"]],
     [group.character,["jobs","skills","talents","progress","stats","deity","pets"]],
-    [group.loot,["equip","cards","gear","jewels","collection","quality"]],
+    [group.loot,["equip","affixes","cards","gear","jewels","collection","quality"]],
     [group.combat,["run","damage","survival","curves"]],
     [group.online,["online","friends","pvp","guild","war"]],
   ];
@@ -173,10 +176,13 @@ export function createWikiLibrary(data) {
     if (!locations.has(id)) locations.set(id,[]);
     locations.get(id).push(s);
   }
-  const world = {name:t("螞蟻地獄","Ant Hell", "Formigueiro Infernal")};
-  for (const id of new Set(["maya","ant_egg", ...ANT_NEST_WORLD_WAVES.flatMap(wave=>wave.pool)])) {
+  const huntGrounds = [
+    [{name:t("螞蟻地獄","Ant Hell", "Formigueiro Infernal")}, ["maya","ant_egg", ...ANT_NEST_WORLD_WAVES.flatMap(wave=>wave.pool)]],
+    [{name:t("蘇克拉特沙漠","Sograt Desert", "Deserto de Sograt")}, ["phreeoni", ...SOGRAT_WAVES.flatMap(wave=>wave.pool)]],
+  ];
+  for (const [place, ids] of huntGrounds) for (const id of new Set(ids)) {
     if (!locations.has(id)) locations.set(id,[]);
-    locations.get(id).push(world);
+    locations.get(id).push(place);
   }
   const alice = KNIGHTS_STAGE.rareMob;
   const aliceNote = t(`${clock(alice.t)} 有 ${percent(alice.chance)} 機率出現一隻${mob(alice.id).name}。尚未擁有她時，各難度掉蛋機率皆為 ${percent(ALICE_PET.fixedEggChance)}。`,
@@ -198,6 +204,10 @@ export function createWikiLibrary(data) {
       aliceNote + " " + wikiLink("pets",t("愛麗絲進化","Evolving Alice", "Evolução de Alice"),"alice-guide"),
     [PRISON_ID]:t("須在古城騎士團 1 樓擊敗迷幻之王。艾斯恩魔女揮鞭前先離開扇形警示區；施放鎖鏈之舞時，站到鎖鏈之間的空隙。","Defeat Dark Illusion in Glast Heim Chivalry 1F. Leave the wedge before Zealotus's whip crosses it, and stand between the chains of the Chain Dance.",
       "Derrote a Ilusão das Trevas na Cavalaria de Glast Heim 1F. Saia do cone antes da chicotada de Zealotus e fique entre as correntes da Dança das Correntes."),
+    [TURTLE_ID]:t("須在人面獅身像 地下 5 樓擊敗法老王。烏龜將軍會沿三角形連撞三次，站進三角形內側就能躲開；水球術會瞄準當下的位置，持續橫向移動；武器被破壞時傷害降低 30%。水靈龜會冰凍，風靈龜會瞬移到身邊接音速投擲。掉落多種職業武器，卡片偏向暴擊、HP 與全傷害。","Defeat the Pharaoh in Sphinx Dungeon B5. The Turtle General charges three times along a triangle, so step inside it. Water Ball aims at where you stand, so keep moving sideways; Weapon Break cuts your damage by 30%. The Freezer freezes, and the Assulter snaps beside you for a Sonic Blow. Drops weapons for many classes, and cards for critical hits, HP and damage.",
+      "Derrote o Faraó na Masmorra da Esfinge B5. O General Tartaruga investe três vezes em triângulo: entre no centro dele. A Esfera d'Água mira onde você está: ande para os lados; Quebrar Arma reduz seu dano em 30%. O Freezer congela, e o Assulter surge ao seu lado com Lâminas Destruidoras. Dá armas para várias classes e cartas de crítico, HP e dano."),
+    [SPHINX_ID]:t("須在古城監獄 2 樓擊敗艾斯恩魔女。法老王會射出兩波太陽神光，第二波照向第一波的空隙；光線會被牆擋住。魔物與頭目的卡片以物理攻擊與防禦為主。","Defeat Zealotus in the Glast Heim Underprison. The Pharaoh fires two volleys of sun rays, and the second one fills the gaps of the first. Walls stop them. The cards here raise physical attack and defense.",
+      "Derrote Zealotus na Prisão Subterrânea de Glast Heim. O Faraó dispara duas rajadas de raios de sol, e a segunda cobre os vãos da primeira. As paredes bloqueiam os raios. As cartas daqui aumentam o ataque físico e a defesa."),
     [ABYSS_ID]:t("從特殊副本出發，沒有入場門檻。每層先清 3 分鐘小怪再打頭目，10 秒內擊破護盾可讓牠暈眩。會掉寶，陣亡也能保留。龍蛋約 8 秒後孵化成諾博斯，先打破。迪塔勒泰晤勒斯噴火時離開扇形，暗黑吐息時往側邊走，龍之恐懼會把靠近的人震退。","Depart from the Special Dungeon. There is no entry requirement. Each floor is 3 minutes of monsters, then a boss. Break its shield within 10 seconds to stun it. Loot is kept even after a defeat. Dragon Eggs hatch into Novus after about 8 seconds, so break them first. Leave the fire wedge, sidestep the dark lane, and keep away from Dragon Fear, which throws you back.",
       "Parta da Masmorra Especial. Não há requisito de entrada. Cada andar tem 3 minutos de monstros e depois um chefe. Quebre o escudo em até 10 segundos para atordoá-lo. O saque é mantido mesmo após uma derrota. Ovos de Dragão viram Novus após cerca de 8 segundos, então quebre-os primeiro. Saia do cone de fogo, desvie de lado do sopro sombrio e afaste-se do Medo do Dragão, que empurra você para trás."),
     louyang:t("向節慶主持人出發。擊敗白素貞後有機會遇到稀有頭目。","Depart with the Festival Host. A rare boss can appear after White Lady.", "Parta com a Anfitriã do Festival. Um chefe raro pode aparecer após a Dama Branca."),
@@ -208,7 +218,7 @@ export function createWikiLibrary(data) {
     const raid = isRaidStage(s.id), supportsParty = raid || PARTY_STAGES.includes(s.id), supportsQuick = QUICK_PARTY_STAGES.includes(s.id);
     const modes = raid ? [t("大型遠征 1～5 人","Large expedition, 1–5 players")] : [single, supportsParty && party, supportsQuick && quick].filter(Boolean);
     const requirements = [s.previous && mob(s.previous.mvp.id).name,s.gsMin && "GS "+s.gsMin,s.jobLvMin && "Job Lv "+s.jobLvMin].filter(Boolean);
-    const label = s.storyOnly ? story : raid ? t("簡單／標準／困難 · 1～3 倍速","Easy, Standard or Hard · ×1–×3 speed","Fácil, Padrão ou Difícil · velocidade ×1–×3") : t("一般","Normal", "Normal");
+    const label = s.storyOnly ? story : raid ? t("簡單／標準／困難／噩夢 · 1～3 倍速","Easy, Standard, Hard or Nightmare · ×1–×3 speed","Fácil, Padrão, Difícil ou Pesadelo · velocidade ×1–×3") : t("一般","Normal", "Normal");
     return `<article class="wk-map" data-wk-key="${s.id}" data-wk-entry="${s.name}" data-tier="${s.tier}" data-party="${supportsParty}" data-quick="${supportsQuick}" data-season="${!!s.season}">
       <div class="wk-map-cover" style="--art:url('${art(s.id)}')">
       ${indexing?"":image(sprite(s.mvp.id,1.25))}<span>T${s.tier} · ${s.levelsLabel}${!s.storyOnly && !raid ? " · "+clock(s.duration) : ""}</span><b>${s.name}</b><small>${modes.join(" · ")}</small></div>
@@ -291,14 +301,14 @@ export function createWikiLibrary(data) {
     `<div class="wk-monsters">${[...locations].map(([id,maps])=>{
       const m = mob(id);
       const sources = maps.map(s=>{
-        if (s===world) return wikiLink("special",s.name);
+        if (!s.id) return wikiLink("special",s.name);
         const {level,hp} = data.encounter(s,id);
         return `<div class="wk-location">${wikiLink("stages",s.name,s.id)}
           ${level ? `<small>Lv ${level}</small>` : ""}${hp}</div>`;
       });
-      const gear = id==="maya" ? MAYA_WORLD_LOOT.map(g=>g.id) : m.gear;
+      const gear = BOSSES[id]?.gear.map(g=>g.id) ?? m.gear;
       const drops = gear.map(g=>wikiLink("equip",item(g),String(g)));
-      const cardId = id==="maya" ? MAYA_CARD : m.card;
+      const cardId = BOSSES[id]?.card ?? m.card;
       if (cardId) drops.push(wikiLink("cards",card(cardId),String(cardId)));
       if (m.ball != null) drops.push(wikiLink("festival",data.ball(m.ball).name));
       if (m.pet) drops.push(wikiLink("pets",m.pet,id));
@@ -346,20 +356,23 @@ export function createWikiLibrary(data) {
         wikiLink("stages",s.name,s.id));
     }).join(""));
 
-  add("special",t("特殊副本、世界王與副本王","Dungeons & event bosses", "Masmorras e chefes de eventos"),t("螞蟻地獄、蟻后與 Ms008","Ant Hell, Maya & Ms008", "Formigueiro Infernal, Maya e Ms008"),"maya","ant_hell",()=>
-    article(t("螞蟻地獄｜世界王與副本王","Ant Hell · World boss & dungeon boss", "Formigueiro Infernal · Chefes mundial e de masmorra"),
-      t(`到南門城牆旁的「特殊副本」查場次。世界王是大家進入同一張地圖打同一隻，每張最多 ${ARENA_CAP} 人，可單人或整隊進場，隊友一定在同一張地圖，補血與增益會互相生效，也能用隊伍聊天，討伐點各自計算；先倒下的人可從組隊視窗回到隊友身邊。選卡片時戰鬥不會暫停。副本王則是單人或組隊，在自己的地圖各打各的。兩者的時段、全服血量、排名和獎勵各自獨立，現在都是蟻后。進場就會遇到她，固定標準難度、${WORLD_BOSS_PACE} 倍速，個人倒數 ${WORLD_BOSS_RUN_SECS/60} 分鐘（遊戲時間）。全服活動另有倒數。`,
-      `Check both events at Special Dungeons by the South Gate wall. The world boss puts everyone on one map against the same queen, up to ${ARENA_CAP} players each. Join alone or as a party, which always lands on the same map with separate points. The fight goes on while you pick cards. For the dungeon boss, each player or party fights on a map of their own. The two have separate schedules, shared HP, rankings and rewards. Both are Maya for now, and she is there from the start. Normal difficulty, ${WORLD_BOSS_PACE}× speed, ${WORLD_BOSS_RUN_SECS/60} in-game minutes. The shared event has a separate timer.`,
-        `Veja os eventos em Masmorra especial, junto ao muro do Portão Sul. No chefe mundial, até ${ARENA_CAP} jogadores enfrentam a mesma rainha por mapa. Entre a sós ou em grupo. O grupo fica no mesmo mapa, com pontos individuais. A luta continua durante a escolha das cartas. No chefe de masmorra, cada jogador ou grupo tem seu próprio mapa. Os horários, o HP compartilhado, a classificação e os prêmios são separados. Por enquanto, a chefe dos dois eventos é Maya, presente desde o início. Dificuldade normal, velocidade ${WORLD_BOSS_PACE}× e duração de ${WORLD_BOSS_RUN_SECS/60} minutos de jogo. O evento compartilhado tem um cronômetro próprio.`),
-      t(`兩種活動都是全服一起扣血，每人各自計點。打掉相當於一條個人血量計 ${WORLD_BOSS_POINTS_PER_BAR} 點，鑽地另加 ${WORLD_BOSS_BURROW_BONUS} 點，有 ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} 機會掉裝。全服剩 ${percent(MAYA_PHASES.eggs)} 開始產卵，在 ${MAYA_EGGS.hatchSecs} 秒內清掉蟻卵。剩 ${percent(MAYA_PHASES.enraged)} 時進入狂暴。`,
-      `Individual contributions reduce a shared bar. Each full personal bar earns ${WORLD_BOSS_POINTS_PER_BAR} points, plus ${WORLD_BOSS_BURROW_BONUS} per burrow with a ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} gear chance. Destroy eggs within ${MAYA_EGGS.hatchSecs}s from ${percent(MAYA_PHASES.eggs)}. Maya enrages at ${percent(MAYA_PHASES.enraged)}.`,
-        `Cada contribuição reduz a barra coletiva. Esgotar uma barra pessoal rende ${WORLD_BOSS_POINTS_PER_BAR} pontos. Cada mergulho de Maya dá mais ${WORLD_BOSS_BURROW_BONUS} pontos e ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} de chance de equipamento. A partir de ${percent(MAYA_PHASES.eggs)} de HP, destrua os ovos em ${MAYA_EGGS.hatchSecs} s. Maya entra em fúria com ${percent(MAYA_PHASES.enraged)}.`)) +
+  add("special",t("特殊副本、世界王與副本王","Dungeons & event bosses", "Masmorras e chefes de eventos"),t("蟻后、皮里恩與 Ms008","Maya, Phreeoni & Ms008", "Maya, Phreeoni e Ms008"),"maya","ant_hell",()=>
+    article(t("世界王與副本王","World boss & dungeon boss", "Chefes mundial e de masmorra"),
+      t(`到南門城牆旁的「特殊副本」查場次。世界王是蟻后，在螞蟻地獄，大家進入同一張地圖打同一隻，每張最多 ${ARENA_CAP} 人，可單人或整隊進場，隊友一定在同一張地圖，補血與增益會互相生效，也能用隊伍聊天，討伐點各自計算；先倒下的人可從組隊視窗回到隊友身邊。選卡片時戰鬥不會暫停。副本王是皮里恩，在蘇克拉特沙漠，單人或組隊，在自己的地圖各打各的。兩者的時段、全服血量、排名和獎勵各自獨立。進場就會遇到頭目，固定標準難度、${WORLD_BOSS_PACE} 倍速，個人倒數 ${WORLD_BOSS_RUN_SECS/60} 分鐘（遊戲時間）。全服活動另有倒數。`,
+      `Check both events at Special Dungeons by the South Gate wall. The world boss is Maya in Ant Hell. Everyone is on one map against the same queen, up to ${ARENA_CAP} players each. Join alone or as a party, which always lands on the same map with separate points. The fight goes on while you pick cards. The dungeon boss is Phreeoni in Sograt Desert, and each player or party fights on a map of their own. The two have separate schedules, shared HP, rankings and rewards. The boss is there from the start. Normal difficulty, ${WORLD_BOSS_PACE}× speed, ${WORLD_BOSS_RUN_SECS/60} in-game minutes. The shared event has a separate timer.`,
+        `Veja os eventos em Masmorra especial, junto ao muro do Portão Sul. O chefe mundial é Maya, no Formigueiro Infernal: até ${ARENA_CAP} jogadores enfrentam a mesma rainha por mapa. Entre a sós ou em grupo. O grupo fica no mesmo mapa, com pontos individuais. A luta continua durante a escolha das cartas. O chefe de masmorra é Phreeoni, no Deserto de Sograt: cada jogador ou grupo tem seu próprio mapa. Os horários, o HP compartilhado, a classificação e os prêmios são separados. O chefe aparece desde o início. Dificuldade normal, velocidade ${WORLD_BOSS_PACE}× e duração de ${WORLD_BOSS_RUN_SECS/60} minutos de jogo. O evento compartilhado tem um cronômetro próprio.`),
+      t(`兩種活動都是全服一起扣血，每人各自計點。打掉相當於一條個人血量計 ${WORLD_BOSS_POINTS_PER_BAR} 點，鑽地另加 ${WORLD_BOSS_BURROW_BONUS} 點，有 ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} 機會掉裝。蟻后在全服剩 ${percent(MAYA_PHASES.eggs)} 開始產卵，在 ${MAYA_EGGS.hatchSecs} 秒內清掉蟻卵。剩 ${percent(MAYA_PHASES.enraged)} 時進入狂暴。`,
+      `Individual contributions reduce a shared bar. Each full personal bar earns ${WORLD_BOSS_POINTS_PER_BAR} points, plus ${WORLD_BOSS_BURROW_BONUS} per burrow with a ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} gear chance. Destroy Maya’s eggs within ${MAYA_EGGS.hatchSecs}s from ${percent(MAYA_PHASES.eggs)}. Maya enrages at ${percent(MAYA_PHASES.enraged)}.`,
+        `Cada contribuição reduz a barra coletiva. Esgotar uma barra pessoal rende ${WORLD_BOSS_POINTS_PER_BAR} pontos. Cada vez que o chefe se esconde rende mais ${WORLD_BOSS_BURROW_BONUS} pontos e ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} de chance de equipamento. A partir de ${percent(MAYA_PHASES.eggs)} de HP, destrua os ovos em ${MAYA_EGGS.hatchSecs} s. Maya entra em fúria com ${percent(MAYA_PHASES.enraged)}.`)) +
     box(t("勝利獎勵","Victory rewards", "Prêmios de vitória"),
-      p(t(`擊敗時仍在討伐者獲得蟻后寵物蛋，已持有則改得 T4 裝備。當次活動累積討伐點前 ${WORLD_BOSS_RANK_LIMIT} 名且仍在場者，額外取得一件 T4 聖物。參與、貢獻與最後一擊可同時領取。`,
-        `Players still in the hunt on victory earn a Maya egg or T4 gear if already owned. Active players in the top ${WORLD_BOSS_RANK_LIMIT} by event points receive another T4 Relic. These stack with the last hit.`,
-          `Quem ainda estiver lutando na vitória ganha um ovo de Maya ou equipamento T4 se já tiver a mascote. Jogadores ativos entre os ${WORLD_BOSS_RANK_LIMIT} primeiros em pontos do evento recebem mais uma relíquia T4. Os prêmios se acumulam com o do último golpe.`)) +
-      p(data.lastHit()) + '<div class="wk-links">' + wikiLink("cards",card(MAYA_CARD),String(MAYA_CARD)) +
-      MAYA_WORLD_LOOT.map(({id})=>wikiLink("equip",item(id),String(id))).join("") + "</div>") +
+      p(t(`擊敗時仍在討伐者獲得該頭目的寵物蛋，已持有則改得 T4 裝備。當次活動累積討伐點前 ${WORLD_BOSS_RANK_LIMIT} 名且仍在場者，額外取得一件 T4 聖物。參與、貢獻與最後一擊可同時領取。`,
+        `Players still in the hunt on victory earn that boss’s egg, or T4 gear if already owned. Active players in the top ${WORLD_BOSS_RANK_LIMIT} by event points receive another T4 Relic. These stack with the last hit.`,
+          `Quem ainda estiver lutando na vitória ganha o ovo desse chefe ou equipamento T4 se já tiver a mascote. Jogadores ativos entre os ${WORLD_BOSS_RANK_LIMIT} primeiros em pontos do evento recebem mais uma relíquia T4. Os prêmios se acumulam com o do último golpe.`)) +
+      p(t(`皮里恩在全服剩 ${percent(WORLD_BOSS_PHASES.eggs)} 開始會用「大口吞食」：張口 ${PHREEONI.swallow.secs} 秒把人吸過去，再咬下地上的紅色範圍，傷害高達 ${PHREEONI.swallow.damage} 倍。從正面打嘴巴傷害 +${percent(PHREEONI.swallow.mouth-1)}，期間打掉他 ${percent(PHREEONI.swallow.choke)} 血量，他會噎住並暈眩 ${PHREEONI.swallow.stun} 秒。石化的圓圈 ${PHREEONI.stone.warning} 秒後生效，走出去就沒事。剩 ${percent(WORLD_BOSS_PHASES.enraged)} 時進入暴食，甩著舌頭追人時要退開，轉完會頭暈 ${PHREEONI.whirl.dizzy} 秒。`,
+        `From ${percent(WORLD_BOSS_PHASES.eggs)} shared HP, Phreeoni uses Big Swallow: he sucks players in for ${PHREEONI.swallow.secs}s, then bites the red area for ${PHREEONI.swallow.damage}× damage. Hitting his mouth from the front deals +${percent(PHREEONI.swallow.mouth-1)} damage, and taking ${percent(PHREEONI.swallow.choke)} of his HP meanwhile chokes and stuns him for ${PHREEONI.swallow.stun}s. Leave the Petrify circle before its ${PHREEONI.stone.warning}s run out. From ${percent(WORLD_BOSS_PHASES.enraged)} he is ravenous: back away from his whirling tongue, which leaves him dizzy for ${PHREEONI.whirl.dizzy}s.`,
+          `A partir de ${percent(WORLD_BOSS_PHASES.eggs)} do HP compartilhado, Phreeoni usa Grande Bocada: suga os jogadores por ${PHREEONI.swallow.secs} s e morde a área vermelha com ${PHREEONI.swallow.damage}× de dano. Acertar a boca de frente causa +${percent(PHREEONI.swallow.mouth-1)} de dano, e tirar ${percent(PHREEONI.swallow.choke)} do HP dele nesse tempo o engasga e atordoa por ${PHREEONI.swallow.stun} s. Saia do círculo de Petrificar antes dos ${PHREEONI.stone.warning} s. Com ${percent(WORLD_BOSS_PHASES.enraged)} ele fica voraz: afaste-se da língua giratória, que o deixa tonto por ${PHREEONI.whirl.dizzy} s.`)) +
+      ["world","dungeon"].map(mode => p(data.lastHit(mode)) + '<div class="wk-links">' + wikiLink("cards",card(bossOf(mode).card),String(bossOf(mode).card)) +
+      bossOf(mode).gear.map(({id})=>wikiLink("equip",item(id),String(id))).join("") + "</div>").join("")) +
     article(data.arena.name,t(`到「特殊副本」選 Ms008。前 45 秒先打波利，菁英寶箱只要 ${data.arena.cost} Zeny。第 1 分鐘同時出現 ${data.arena.count} 位頭目。沒有時間限制、一般掉落或角色經驗。全部擊敗可領巴風特卡片［獎品］，每份存檔限一次。`,
       `Choose Ms008 at Special Dungeons. Fight Porings for 45 seconds and open elite chests for ${data.arena.cost} Zeny. All ${data.arena.count} bosses arrive at 1:00. No timer, regular loot or character EXP. Win a Baphomet Card [Prize] once per save.`,
         `Escolha Ms008 em Masmorra especial. Enfrente Porings por 45 segundos e abra baús de elite por ${data.arena.cost} Zeny. Os ${data.arena.count} chefes chegam juntos em 1:00. Sem limite de tempo, saque normal ou EXP de personagem. Ganhe uma Carta Bafomé [Prêmio] por arquivo de progresso.`)) +
@@ -529,6 +542,57 @@ export function createWikiLibrary(data) {
   const renderSkills = pages.get("skills").render;
   pages.get("skills").render = indexing=>renderSkills(indexing) + data.skillRules();
 
+  // Read the same pool a drop rolls from, so this page cannot drift from it.
+  const secondJobTier = 4;
+  const plainArmor = data.gear.find(g=>g.slot==="armor" && !g.jobs);
+  const secondJobStage = stages.find(s=>s.tier>=secondJobTier);
+  add("affixes",t("技能詞綴","Skill affixes", "Afixos de habilidade"),t("各職業的防具、武器洗得到哪些技能","What each job can roll on armor and weapons", "O que cada classe obtém em armaduras e armas"),"npc_librarian","geffen_dungeon",()=>
+    article(t("防具沒有部位限定","Armor has no slot-only skills", "Armaduras não têm habilidades exclusivas"),
+      t("頭飾、護甲、披肩、鞋子和飾品的技能池完全相同。職業限定防具也沒有專屬技能。技能詞綴只出現在傳說與聖物品質，每件一條。",
+        "Headgear, armor, garments, shoes and accessories share one skill pool. Job-restricted armor has no exclusive skills. Only Legendary and Relic pieces roll the line, one per piece.",
+          "Chapéus, armaduras, capas, sapatos e acessórios usam o mesmo conjunto de habilidades. Armaduras restritas a uma classe não têm habilidades exclusivas. Só peças lendárias e relíquias têm essa linha, uma por peça."),
+      t("看的是撿到裝備的角色職業，之後換誰穿都不會改變。如果掉到該職業不能穿的裝備，改從能穿它的職業技能裡抽。",
+        "The job of the character who got the drop decides the pool. It does not change when someone else wears the piece. If that job cannot wear it, the skill comes from the jobs that can.",
+          "A classe do personagem que recebeu o saque define o conjunto. Ele não muda se outra classe usar a peça. Se essa classe não puder usá-la, a habilidade vem das classes que podem."),
+      t(`第 1～3 階只抽一轉技能。第 ${secondJobTier} 階起（從${wikiLink("stages",secondJobStage.name,secondJobStage.id)}開始）加入二轉技能。進階二轉技能不會出現。`,
+        `Tiers 1–3 roll first-job skills only. Tier ${secondJobTier} and up (from ${wikiLink("stages",secondJobStage.name,secondJobStage.id)}) add second-job skills. Advanced skills never roll.`,
+          `As categorias 1 a 3 só dão habilidades da primeira classe. A partir da categoria ${secondJobTier} (desde ${wikiLink("stages",secondJobStage.name,secondJobStage.id)}) entram as da segunda. Habilidades avançadas nunca aparecem.`),
+      t("普通攻擊傷害和每一招的機率相同。池子裡有 N 招時，指定某一招的機率是 1/(N+1)。",
+        "Basic attack damage is as likely as each skill. With N skills in the pool, any one of them is a 1 in N+1 roll.",
+          "O dano do ataque básico tem a mesma chance que cada habilidade. Com N habilidades no conjunto, a chance de uma específica é de 1 em N+1.")) +
+    p(t("下方依職業列出。武器和盾牌欄表示該技能能出現在哪些裝備上。",
+      "Pick a job below. The weapon and shield columns show which pieces can roll each skill.",
+        "Escolha uma classe abaixo. As colunas de arma e escudo mostram quais peças podem ter cada habilidade.")) +
+    links("equip","gear","quality"));
+  jobPanes("affixes",job=>{
+    const lineage = [job.baseId,job.id].filter(Boolean);
+    const usable = data.gear.filter(g=>!g.jobs || g.jobs.some(id=>lineage.includes(id)));
+    const early = data.affixPool(plainArmor.id,job.id,1), all = data.affixPool(plainArmor.id,job.id,secondJobTier);
+    const weapons = usable.filter(g=>g.slot==="weapon");
+    const byType = new Map();
+    for (const g of weapons) {
+      if (!byType.has(g.wtype)) byType.set(g.wtype,new Set());
+      for (const id of data.affixPool(g.id,job.id,secondJobTier)) byType.get(g.wtype).add(id);
+    }
+    const shield = weapons.some(g=>!g.twoHanded) && data.gear.find(g=>g.slot==="shield");
+    const shieldPool = shield ? new Set(data.affixPool(shield.id,job.id,secondJobTier)) : null;
+    const rows = all.map(id=>{
+      const name = data.skill(id).name;
+      const types = [...byType].filter(([,pool])=>pool.has(id)).map(([type])=>data.weaponName(type));
+      const where = types.length===byType.size ? t("全部武器","All weapons", "Todas as armas") : types.join(" / ") || "—";
+      const owner = job.skills.includes(id) || !job.baseId ? job.key : job.baseId;
+      return `<tr data-wk-entry="${name}" data-wk-key="${job.key}-${id}"><td>${wikiLink("skills",name,owner+"-"+id)}</td>
+        <td>T${early.includes(id) ? 1 : secondJobTier}+</td><td>${where}</td>${shieldPool ? `<td>${shieldPool.has(id) ? "✓" : "✗"}</td>` : ""}</tr>`;
+    });
+    return box(job.name,
+      p(t(`第 1～3 階：${early.length} 招。第 ${secondJobTier} 階起：${all.length} 招。`,`Tiers 1–3: ${early.length} skills. Tier ${secondJobTier}+: ${all.length} skills.`,
+        `Categorias 1 a 3: ${early.length} habilidades. Categoria ${secondJobTier}+: ${all.length} habilidades.`)) +
+      `<div class="wk-table-wrap"><table class="wk-table"><thead><tr><th>${t("技能","Skill", "Habilidade")}</th><th>${t("階級","Tier", "Categoria")}</th><th>${t("武器","Weapons", "Armas")}</th>${shieldPool ? `<th>${t("盾牌","Shield", "Escudo")}</th>` : ""}</tr></thead>
+      <tbody>${rows.join("")}</tbody></table></div>`);
+  });
+  appendGuide("gear",()=>links("affixes"));
+  appendGuide("equip",()=>links("affixes"));
+
   // Keep plain text in the index. Only build a tree's icons and rows when
   // its tab opens. The two performer routes share a job ID, but not every node.
   const talentRows = job => job.nodes ??= data.talents(job.id,job.advanced).map(node=>{
@@ -566,9 +630,9 @@ export function createWikiLibrary(data) {
 
   add("online",t("組隊遠征","Party expeditions", "Expedições em grupo"),t("邀請、快速組隊與分配","Invites, matchmaking and loot", "Convites, busca de grupo e saque"),"npc_knight","byalan",()=>
     article(t("從南門出發","Depart from the South Gate", "Partida pelo Portão Sul"),
-      t(`點玩家名字選「邀請組隊」，對方需在 60 秒內接受。也能向遠征隊長開房，分享邀請連結或房號。最多 ${PARTY_LIMIT} 人。隊長選關卡、難度、選卡時間與 1／2／3 倍速。每位隊員都要符合門檻並按準備，更換設定後要重新準備。`,
-        `Select a player and invite them within the South Gate. Invitations last 60 seconds. Or create a room at the Captain and share its link or code. Up to ${PARTY_LIMIT} players. The leader sets map, difficulty, pick timer and speed. Everyone must qualify and ready up again after changes.`,
-          `Selecione um jogador no Portão Sul para convidá-lo. O convite vale por 60 segundos. Outra opção é criar uma sala com o capitão e compartilhar o link ou código. Até ${PARTY_LIMIT} jogadores. O líder escolhe mapa, dificuldade, tempo de escolha e velocidade. Após mudanças, todos precisam cumprir os requisitos e confirmar de novo.`),
+      t(`點玩家名字選「邀請組隊」，對方需在 60 秒內接受。也能向遠征隊長開房，分享邀請連結或房號。一般遠征最多 ${PARTY_LIMIT} 人，大型遠征最多 ${RAID_LIMIT} 人；隊伍超過 ${PARTY_LIMIT} 人時只能選大型遠征。隊長選關卡、難度、選卡時間與 1／2／3 倍速。每位隊員都要符合門檻並按準備，更換設定後要重新準備。`,
+        `Select a player and invite them within the South Gate. Invitations last 60 seconds. Or create a room at the Captain and share its link or code. Ordinary expeditions take up to ${PARTY_LIMIT} players and large ones up to ${RAID_LIMIT}. A party of more than ${PARTY_LIMIT} can only pick a large expedition. The leader sets map, difficulty, pick timer and speed. Everyone must qualify and ready up again after changes.`,
+          `Selecione um jogador no Portão Sul para convidá-lo. O convite vale por 60 segundos. Outra opção é criar uma sala com o capitão e compartilhar o link ou código. Expedições comuns aceitam até ${PARTY_LIMIT} jogadores e as grandes, até ${RAID_LIMIT}. Grupos com mais de ${PARTY_LIMIT} só podem escolher uma grande expedição. O líder escolhe mapa, dificuldade, tempo de escolha e velocidade. Após mudanças, todos precisam cumprir os requisitos e confirmar de novo.`),
       t(`「快速組隊」選地圖即可，一般難度、固定 ${QUICK_PARTY_PACE} 倍速。滿員立即出發，兩人一起等待 ${QUICK_PARTY_WAIT/1000} 秒也會出發。可在關卡圖鑑篩選支援的地圖。`,
         `Quick party matches a map at Normal difficulty and ${QUICK_PARTY_PACE}×. Depart when full or after two players wait ${QUICK_PARTY_WAIT/1000} seconds together. Filter the atlas for eligible maps.`,
           `O grupo rápido reúne jogadores no mesmo mapa, em dificuldade normal e velocidade ${QUICK_PARTY_PACE}×. A partida começa com o grupo completo ou após 2 pessoas esperarem ${QUICK_PARTY_WAIT/1000} segundos juntas. Filtre o atlas para ver os mapas disponíveis.`)) +

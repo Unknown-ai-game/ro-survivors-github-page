@@ -267,3 +267,15 @@
 }
 .save-carry-notice[hidden] { display: none; }
 @media (max-width: 640px) { .save-carry-notice { top: calc(max(12px, env(safe-area-inset-top)) + 44px); } }
+
+/* Endless decorative animations force a full-screen repaint 60 times a second
+   while the title or roster is open. Keep the scene still; only the parade moves. */
+#splash .sp-bg,
+#splash .sp-logo-name,
+body.sp-backdrop #charselect .brand-name,
+.sp-news-btn.fresh:after {
+  animation: none !important;
+}
+#splash .sp-motes {
+  display: none !important;
+}

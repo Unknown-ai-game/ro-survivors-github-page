@@ -1,6 +1,7 @@
 // The browser supplies movement and cast intentions. Only the server computes
 // combat results, spends cooldowns, updates HP and settles the standings.
-import {createWarCombat,prepareCombat,combatProgress,gainPersonal,pickLoot,train} from "./guild-war-combat.mjs";
+import {createWarCombat,prepareCombat,combatProgress,gainPersonal,pickLoot,train,walkPace} from "./guild-war-combat.mjs";
+import {WALK_START,slowDown,walkCredit,walkRate} from "./walking.mjs";
 import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {createHash,randomInt} from "node:crypto";
@@ -362,6 +363,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     // Monster kill credit now drives private progression, even on busy frames.
     if(events.length>=256&&!["capture","kill","revive","slain"].includes(kind))return;
     events.push({kind,...detail});
+    // Only what the browser hears about can slow it down.
+    if(kind==="control")slowDown(players.get(detail.to),now(),detail.slow);
   }
   function rank(){
     const rows=standings(round.rows,round.owner?.id);
@@ -767,7 +770,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     p.look=look;
     p.skills=warSkillSelection(job,build,clean.look.gender).equipped;
     p.offline=0;p.ready=false;p.seq=0;p.lastPacket=at;p.lastMove=at;
-    p.moveCredit=48;
+    p.moveCredit=WALK_START;
     if(p.respawn && at>=p.respawn)beginLife(p,at);
     p.fields??={};p.food??={};p.extraGems??={};
     if(changed)p.fields={};
@@ -958,11 +961,11 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     monsters.set(-id,{id:-id,kind,...gate,hp:mhp,mhp,elite,face:0,next:at+500,attack:0});
     revision++;
   }
-  function hurt(from,target,damage,at,reflected=false,magic=false){
+  function hurt(from,target,damage,at,reflected=false,magic=false,fire=false){
     if(!target?.ready||!living(target)||target.protect>at||target.guild===from.guild||target.guild===from.guardianGuild)return 0;
     if(!(damage>0))return 0;
     combat.sustain(target,at);
-    const defended=combat.defend(target,damage,at,from,magic);
+    const defended=combat.defend(target,damage,at,from,magic,fire);
     const amount=Math.min(target.hp,defended);
     if(!Number.isFinite(amount)||amount<=0)return 0;
     record("hurt",{from:from.id,to:target.id,amount,life:target.life});
@@ -1005,7 +1008,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     players.clear();monsters.clear();budgets.clear();
     host=null;nextSpawn=0;events=[];revision++;
   }
-  function strike(p,id,amount,at,reflected=false,magic=false){
+  function strike(p,id,amount,at,reflected=false,magic=false,fire=false){
     const guard=round.guardian;
     const target=id===0?CENTER:id>0?players.get(id):id===guard?.id?guard:monsters.get(id);
     if(guard && target===guard && guard.guardianGuild===p.guild)return;
@@ -1024,7 +1027,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     budgets.set(key,{at,credit:budget.credit-dealt});
     if(!dealt)return 0;
     p.protect=0;dirty=true;
-    if(id>0)return hurt(p,target,dealt,at,reflected,magic);
+    if(id>0)return hurt(p,target,dealt,at,reflected,magic,fire);
     if(id===0)regenerateMetal(at);
     const loss=Math.min(id===0?round.hp:target.hp,dealt);
     record("impact",{from:p.id,to:id,amount:loss});
@@ -1110,7 +1113,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     p.lastPacket=at;
     if(!living(p))return;
     combat.sustain(p,at);
-    p.moveCredit=Math.min(220,p.moveCredit+clamp(at-p.lastMove,0,500)*.55);p.lastMove=at;
+    walkCredit(p,at,walkRate(walkPace(p),p.skills));
     if(Number.isFinite(input.x)&&Number.isFinite(input.y)){
       const delta=Math.hypot(input.x-p.x,input.y-p.y);
       if(moved(p,input.x,input.y,p.moveCredit)){
