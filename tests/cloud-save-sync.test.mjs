@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {createCheckpointBudget, progressDigest, reconcileProgress, recoverUpload, runCheckpoint, uploadReceipt} from "../ro-survivors-frontend-2026-12-02/cloud-save-sync.js";
+import {bagPacks, bagPatch, createCheckpointBudget, joinBag, progressDigest, reconcileProgress, recoverUpload, runCheckpoint, uploadReceipt} from "../ro-survivors-frontend-2026-12-02/cloud-save-sync.js";
 
 test("important changes can upload back to back while sustained drops stay below the save limit", () => {
   const budget = createCheckpointBudget();
@@ -148,4 +148,69 @@ test("compact checkpoints require the acknowledged account, lease, revision and 
   }
   const legacy = {...data,[chars]:[{id:"hero",inventory:[]}]};
   assert.equal(runCheckpoint({...id,entries:entries({...legacy,[run]:old[run]})},args(legacy)),null);
+});
+
+const stashKey = "ro-survivors.account.v1";
+const gear = (from, count) => Array.from({length: count}, (_, i) => ({uid: "g" + (from + i), itemId: 1201, refine: 0}));
+const bagSave = inventory => ({format: "ro-survivors-save", version: 1, uploadId: "u",
+  data: {"ro-survivors.characters.v1": [{id: "hero"}], [stashKey]: {kafra: 5, inventory}}});
+// Apply a patch the way the server does.
+function applied(before, patch) {
+  const old = new Map(before.map(pack => [pack.id, JSON.parse(pack.text)]));
+  return patch.payload.packs.flatMap(p => Array.isArray(p) ? p : typeof p === "number" ? old.get(p)
+    : old.get(p.id).filter((_, i) => !p.drop.includes(i)));
+}
+
+test("a stash patch names unchanged packs and rebuilds the exact order", () => {
+  const items = gear(0, 450), packs = bagPacks(items, [[1, 100], [2, 100], [3, 100], [4, 100], [5, 50]]);
+  assert.equal(bagPacks(items, [[1, 100]]), null, "a list for another stash is not used");
+  const check = (inventory, expected) => {
+    const save = bagSave(inventory), patch = bagPatch(packs, save);
+    assert.deepEqual(applied(packs, patch), inventory);
+    assert.equal(patch.payload.count, inventory.length);
+    assert.equal(patch.payload.body.data[stashKey], undefined);
+    assert.deepEqual(patch.payload.account, {kafra: 5});
+    assert.equal(save.data[stashKey].inventory, inventory, "the full save stays complete");
+    if (expected) assert.deepEqual(patch.payload.packs, expected);
+    return patch;
+  };
+  check(items, [1, 2, 3, 4, 5]);
+  const drops = gear(1000, 3);
+  const patch = check([...items, ...drops], [1, 2, 3, 4, 5, drops]);
+  check(items.filter((_, i) => i !== 205 && i !== 7), [{id: 1, drop: [7]}, 2, {id: 3, drop: [5]}, 4, 5]);
+  const refined = items.with(120, {...items[120], refine: 1});
+  check(refined, [1, refined.slice(100, 200), 3, 4, 5]);
+  check([...items.slice(1), items[0]]);
+  check([...items.slice(100), ...items.slice(0, 100)]);
+  check([...drops, ...items.toReversed()]);
+
+  const next = patch.accept([1, 2, 3, 4, 5, 9]);
+  assert.deepEqual(next.map(p => p.id), [1, 2, 3, 4, 5, 9]);
+  assert.equal(patch.accept([1, 2]), null);
+  assert.equal(patch.accept(undefined), null);
+  // The next drops join the small last pack instead of adding another.
+  const more = [...items, ...drops, ...gear(2000, 2)];
+  assert.deepEqual(bagPatch(next, bagSave(more)).payload.packs, [1, 2, 3, 4, 5, more.slice(450)]);
+});
+
+test("a long session of single drops and sales does not leave tiny packs", () => {
+  let items = gear(0, 400), packs = bagPacks(items, [[1, 100], [2, 100], [3, 100], [4, 100]]), id = 4;
+  for (let i = 0; i < 600; i++) {
+    items = i % 3 ? [...items, ...gear(1000 + i, 1)] : items.filter((_, n) => n !== i * 7 % items.length);
+    const patch = bagPatch(packs, bagSave(items));
+    assert.deepEqual(applied(packs, patch), items);
+    packs = patch.accept(patch.payload.packs.map(p => typeof p === "number" ? p : ++id));
+  }
+  assert.ok(packs.length <= items.length / 25, `${packs.length} packs for ${items.length} items`);
+});
+
+test("a stash that packs cannot describe is sent whole", () => {
+  const items = gear(0, 400), packs = bagPacks(items, [[1, 200], [2, 200]]);
+  for (const inventory of [gear(0, 299), undefined, [...items, items[0]], [...items, {itemId: 1}], [...items, null], [...items, ...gear(1000, 2001)]])
+    assert.equal(bagPatch(packs, bagSave(inventory)), null);
+  assert.ok(bagPatch(packs, bagSave([...items, ...gear(1000, 2000)])));
+  const row = {revision: "r", updated_at: "t", save: bagSave("packed"), bag: items};
+  assert.deepEqual(joinBag(row), {revision: "r", updated_at: "t", save: bagSave(items)});
+  assert.deepEqual(joinBag({...row, save: bagSave([]), bag: null}).save, bagSave([]));
+  assert.equal(joinBag(null), null);
 });

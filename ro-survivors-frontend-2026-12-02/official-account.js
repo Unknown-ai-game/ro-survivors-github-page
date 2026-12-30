@@ -47,6 +47,14 @@ export function accountQuery(client, owner, operation, value) {
       if (typeof value === "string")
         return client.from("ro_cloud_history").select("revision").eq("owner_id", owner)
           .eq("save->>uploadId", value);
+      break;
+    // Lighter versions of the queries above, for servers that offer bag_sync.
+    case "read":
+      if (value === undefined || typeof value === "string")
+        return client.rpc("ro_cloud_read", {p_revision:value ?? null});
+      break;
+    case "uploads":
+      if (typeof value === "string") return client.rpc("ro_cloud_uploads", {p_upload:value});
   }
   throw new Error("Unsupported account operation");
 }

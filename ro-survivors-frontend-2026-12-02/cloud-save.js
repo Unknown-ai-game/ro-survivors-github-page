@@ -316,6 +316,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const syncInterval = 4000;
   const remoteInterval = 20000;
   let syncPromise, syncState, lastLocal, confirmedProgress, syncedEntries;
+  let bag, bagSource, bagRetryAt = 0;
   let lastSync = 0;
   let urgentTimer, urgentPending = false;
   let checkpointBudget = createCheckpointBudget();
@@ -1251,7 +1252,8 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       clearTimeout(runTimer);
       runTimer = undefined;
       checkpointBudget = createCheckpointBudget();
-      confirmedProgress = undefined;
+      confirmedProgress = bag = bagSource = undefined;
+      bagRetryAt = 0;
       retryUploadAt = 0;
       historyRows = undefined;
       whispers.clear();
@@ -1648,6 +1650,67 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     return accountQuery(client, owner, "head");
   }
 
+  // A cached page can briefly mix this file with an older helper module.
+  const canPatchBag = () => Boolean(play?.supportsBagSync?.() && sync.bagPatch);
+
+  // Use the lighter query when the server has it. The original one always works.
+  async function lightQuery(owner, operation, value) {
+    if (!canPatchBag()) return null;
+    try {
+      const {data, error} = await accountQuery(client, owner, operation, value);
+      return error ? null : {data};
+    } catch {
+      return null;
+    }
+  }
+
+  // Read the current save, or one revision from history.
+  async function readCloud(owner, revision) {
+    const light = await lightQuery(owner, "read", revision);
+    return light ? sync.joinBag(light.data)
+      : check(await accountQuery(client, owner, revision ? "revision" : "save", revision));
+  }
+
+  async function findUploads(owner, uploadId) {
+    const light = await lightQuery(owner, "uploads", uploadId);
+    return light ? light.data.map(revision => ({revision}))
+      : check(await accountQuery(client, owner, "copies", uploadId));
+  }
+
+  // Splitting or patching a large stash saves most of the upload, but a refusal
+  // costs an extra request. After one, send full saves for a while.
+  function pauseBag() {
+    bag = undefined;
+    bagRetryAt = Date.now() + 600000;
+  }
+
+  // The first patch of a revision needs the server's pack list. It is matched
+  // to the stash of that exact revision, so check it against its digest.
+  async function prepareBag(owner, revision, save, cloudSave) {
+    if (!revision || !canPatchBag() || Date.now() < bagRetryAt) return null;
+    const stash = data => data?.["ro-survivors.account.v1"]?.inventory;
+    if (!(stash(save.data)?.length >= sync.minBagItems)) return null;
+    if (bag?.owner !== owner || bag.revision !== revision) {
+      bag = undefined;
+      let known = cloudSave?.data;
+      if (!known && bagSource?.owner === owner && bagSource.revision === revision) {
+        const {data} = snapshot(bagSource.entries);
+        if (await sync.progressDigest(data) === bagSource.digest) known = data;
+      }
+      if (!(stash(known)?.length >= sync.minBagItems)) return null;
+      checkpointBudget.sent(Date.now());
+      const split = await play.commit(revision, sync.bagSplit);
+      if (!split) return null;
+      const packs = split.revision === revision && split.packs && sync.bagPacks(stash(known), split.packs);
+      if (!packs) {
+        pauseBag();
+        return null;
+      }
+      bag = {owner, revision, packs};
+    }
+    return sync.bagPatch(bag.packs, save);
+  }
+
   async function loadRemote(owner) {
     const row = check(await readRemote(owner));
     if (user?.id === owner) remote = row;
@@ -1705,6 +1768,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   function remember(owner, row, digest, imported, entries, lease) {
     syncedEntries = entries;
     confirmedProgress = lease && {owner, revision: row.revision, entries, lease};
+    bagSource = {owner, revision: row.revision, digest, entries};
     // A slower response must not clear the confirmation for a later import.
     if (imported && pendingImport() === imported) {
       localStorage.removeItem(importKey);
@@ -1836,7 +1900,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       if (row && base?.owner === owner && row.revision === base.revision) {
         cloudDigest = base.digest;
       } else if (row) {
-        const full = check(await accountQuery(client, owner, "save"));
+        const full = await readCloud(owner);
         if (!current()) return;
         if (!full) {
           remote = undefined;
@@ -1853,7 +1917,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       const cloud = row && {...row, digest: cloudDigest, uploadId: cloudSave?.uploadId};
       const recovered = receipts.length && !imported ? await recoverUpload({
         owner, base, receipts, cloud,
-        copies: async uploadId => check(await accountQuery(client, owner, "copies", uploadId)),
+        copies: uploadId => findUploads(owner, uploadId),
       }) : null;
       const common = recovered ?? base;
       const decision = reconcileProgress({owner, base: common, local: digest, cloud,
@@ -1894,27 +1958,44 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         if (!valid) return;
         const checkpoint = !imported && !receipts.length && play?.supportsRunSync?.() &&
           runCheckpoint?.(confirmedProgress, {owner, lease, revision: row?.revision, entries, save: valid});
+        // Another request was sent since this snapshot. Never follow it with
+        // progress that changed meanwhile.
+        const outdated = () => {
+          if (lease === play.saveLease() && imported === pendingImport() && !pauseProgressSync() &&
+              sameProgress(entries, readLocal())) return false;
+          lastLocal = remote = undefined;
+          lastSync = 0;
+          queueImportant();
+          return true;
+        };
+        const patch = !checkpoint && !imported ? await prepareBag(owner, row?.revision, valid, cloudSave) : null;
+        if (!current() || (play && outdated())) return;
         // The receipt always identifies the full logical save, including when
         // the server explicitly declines a checkpoint without advancing it.
         setReceipts([...receipts, receipt]);
         checkpointBudget.sent(Date.now());
-        let written = play ? await play.commit(row?.revision, checkpoint || valid)
-          : await writeBackup(client, owner, row?.revision, valid);
+        const partial = checkpoint || patch?.payload;
+        let written = play ? await play.commit(row?.revision, partial || valid).catch(error => {
+          // An explicit refusal wrote nothing. The full save has the same
+          // checks, and an error that names the item.
+          if (patch && error?.code === "PT422") return {full: true};
+          throw error;
+        }) : await writeBackup(client, owner, row?.revision, valid);
         if (!current()) return;
-        if (checkpoint && written?.full === true) {
-          if (lease !== play.saveLease() || imported !== pendingImport() || pauseProgressSync() ||
-              !sameProgress(entries, readLocal())) {
-            lastLocal = remote = undefined;
-            lastSync = 0;
-            queueImportant();
-            return;
-          }
+        const declined = partial && written?.full === true;
+        if (declined) {
+          if (patch) pauseBag();
+          if (outdated()) return;
           checkpointBudget.sent(Date.now());
           written = await play.commit(row.revision, valid);
           if (!current()) return;
         }
-        if (written) remember(owner, written, digest, imported, entries, lease);
-        else {
+        if (written) {
+          const packs = declined ? null : patch ? patch.accept(written.packs)
+            : checkpoint && bag?.revision === row.revision ? bag.packs : null;
+          bag = packs ? {owner, revision: written.revision, packs} : undefined;
+          remember(owner, {revision: written.revision, updated_at: written.updated_at}, digest, imported, entries, lease);
+        } else {
           // A newer revision won the conditional write. Re-read once under
           // the same sync lock, without retrying the rejected upload. Keep the
           // receipts: the winner may be this device's own upload, sent twice by
@@ -1939,7 +2020,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
           return;
         }
         if (!cloudSave) {
-          const full = check(await accountQuery(client, owner, "save"));
+          const full = await readCloud(owner);
           if (!current()) return;
           if (full?.revision !== row.revision || !mayApply()) {
             lastSync = 0;
@@ -2143,7 +2224,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const owner = user.id;
     const generation = accountGeneration;
     const previous = readLocal();
-    const row = check(await accountQuery(client, owner, revision ? "revision" : "save", revision));
+    const row = await readCloud(owner, revision);
     if (!dialog.open || accountGeneration !== generation || user?.id !== owner) return;
     if (!row) {
       if (revision) await loadHistory();

@@ -446,9 +446,10 @@ begin
   if tg_op='UPDATE' then
     -- A full upload following a compact checkpoint must compare against the
     -- preceding complete save. Never compare an account to an empty stash.
+    -- The view joins every split. This row has not been written yet.
     if tg_table_schema='ro_guard' then
       if old.run_account is not null then
-        old.save := jsonb_set(old.save,'{data,ro-survivors.account.v1}',old.run_account);
+        select save into old.save from public.ro_cloud_saves where owner_id=old.owner_id;
       end if;
     end if;
     replacing := exists(select from ro_guard.replacements
@@ -529,7 +530,7 @@ revoke all on ro_guard.schema_versions from public, anon, authenticated;
 -- save-rejections.sql replaces a function defined above, so it must run again.
 delete from ro_guard.schema_versions;
 insert into ro_guard.schema_versions(file,version)
-  values ('game-security.sql',6); -- fingerprint 70a648120844
+  values ('game-security.sql',7); -- fingerprint 886c7eff773c
 create or replace function public.ro_schema_versions() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_object_agg(file,version),'{}') from ro_guard.schema_versions

@@ -13,7 +13,7 @@
 
 1. 先做可還原的完整備份，涵蓋帳號、`public`、`ro_guard`、函式、權限和歷史資料，並在隔離環境驗證還原。安裝後，僅備份 `public` 會漏掉實體存檔。單筆匯出請讀 `public.ro_cloud_saves.save`。直接讀取私有表的 `save` 可能缺少倉庫。維持 `ro_guard` 私有。
 2. 在隔離環境執行 `node --test tests/cloud-run-sync.test.mjs`，確認測試未跳過。需能以非 root 使用者執行 `initdb`、`pg_ctl` 和 `psql`。瀏覽器驗證用 `npm run test:saves` 和 `npm run test:official-login`。
-3. 按[雲端存檔](cloud-save.md)完成既有遷移。若使用公會等級，先套用 `guild-levels.sql`。依序套用 [game-security.sql](../server/game-security.sql) v4、[save-rejections.sql](../server/save-rejections.sql) v2，再套用選用的 [cloud-run-sync.sql](../server/cloud-run-sync.sql)。使用資料庫擁有者權限，安排短暫維護時段，暫停寫入。腳本若遇到鎖逾時或自訂相依物件會中止，請先排除原因。不要刪除相依物件來略過檢查。
+3. 按[雲端存檔](cloud-save.md)完成既有遷移。若使用公會等級，先套用 `guild-levels.sql`。依序套用 [game-security.sql](../server/game-security.sql) v4 以上、[save-rejections.sql](../server/save-rejections.sql) v2，再套用選用的 [cloud-run-sync.sql](../server/cloud-run-sync.sql)。使用資料庫擁有者權限，安排短暫維護時段，暫停寫入。腳本若遇到鎖逾時或自訂相依物件會中止，請先排除原因。不要刪除相依物件來略過檢查。
 4. 開關保持關閉，確認前後的帳號數、每份完整 JSONB、版本、時間及歷史一致。測試既有帳號登入、舊客戶端寫入、跨帳號隔離、換機、信件及還原。確認用到實體表、主鍵或 `ON CONFLICT` 的外部工具已調整，並驗證更新後的備份能獨立還原。
 5. 發布前端。在隔離環境開啟下列全站開關，重新取得遊玩權限。測試戰鬥掉落後再換機、結算、販售、精煉與還原。先演練下方兩種回退，再於正式環境依序執行同樣的備份、安裝及驗證步驟。
 

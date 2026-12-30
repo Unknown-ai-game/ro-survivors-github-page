@@ -37,7 +37,13 @@ test("only named game operations are allowed, including guild management", async
     assert.deepEqual(await rpc("ro_guild_action",{p_action}),{data:{p_action}});
   }
   assert.deepEqual(await rpc("ro_friend_snapshot",{}),{data:{}});
+  // Only through the fixed queries, never as an RPC a site can name.
+  for (const name of ["ro_cloud_read","ro_cloud_uploads"]) await assert.rejects(rpc(name,{}));
+  for (const op of ["read","uploads"]) await assert.rejects(gameRequest(client,"owner",op,{p_revision:"r"}));
   assert.deepEqual(calls,[...actions.map(() => "ro_guild_action"),"ro_friend_snapshot"]);
+  assert.deepEqual(await gameRequest(client,"owner","read"),{data:{p_revision:null}});
+  assert.deepEqual(await gameRequest(client,"owner","read","r"),{data:{p_revision:"r"}});
+  assert.deepEqual(await gameRequest(client,"owner","uploads","u"),{data:{p_upload:"u"}});
 });
 
 test("profile lookup pins the session owner and excludes private account fields and raw errors", async () => {
