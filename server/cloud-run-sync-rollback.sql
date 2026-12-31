@@ -8,6 +8,9 @@ lock table public.ro_cloud_saves in access exclusive mode;
 lock table ro_guard.run_sync in access exclusive mode;
 do $$
 begin
+  if to_regclass('ro_guard.bag_packs') is not null then
+    raise exception 'Remove bag packs before physical rollback of run sync';
+  end if;
   if exists(select from ro_guard.run_sync where enabled) then
     raise exception 'Disable run sync before physical rollback';
   end if;

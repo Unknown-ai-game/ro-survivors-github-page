@@ -9,6 +9,10 @@ begin
   if current_setting('server_version_num')::int < 150000 then
     raise exception 'Run checkpoints require PostgreSQL 15 or later';
   end if;
+  -- The view below would hide the packs of every split stash.
+  if to_regclass('ro_guard.bag_packs') is not null then
+    raise exception 'Bag packs already extend this migration. Do not apply it again';
+  end if;
   if not exists(select from ro_guard.schema_versions where file='game-security.sql' and version>=4)
       or not exists(select from ro_guard.schema_versions where file='save-rejections.sql' and version>=2) then
     raise exception 'Apply game-security.sql then save-rejections.sql before run checkpoints';

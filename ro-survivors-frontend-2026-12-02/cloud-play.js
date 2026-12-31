@@ -23,7 +23,7 @@ export function createCloudPlay({getClient, storageKey, label, setPlayBlocked, r
     device = crypto.randomUUID();
     sessionStorage.setItem(key, device);
   }
-  let runSync = false;
+  let runSync = false, bagSync = false;
   let player, lease, expires = 0, nextCheck = 0, timer, pending;
   let reason;
   let channel, incoming, outgoing, waitTimer, completed;
@@ -273,7 +273,7 @@ export function createCloudPlay({getClient, storageKey, label, setPlayBlocked, r
       channel = undefined;
     }
     player = owner ? {owner} : null;
-    runSync = false;
+    runSync = bagSync = false;
     pending = lease = undefined;
     nextCheck = expires = 0;
     arriving = Boolean(owner);
@@ -306,6 +306,7 @@ export function createCloudPlay({getClient, storageKey, label, setPlayBlocked, r
       }
       if (!data.lease_id || Date.now() >= started + playMs) throw new Error("Missing or expired play lease");
       runSync = data.run_sync === 1;
+      bagSync = data.bag_sync === 1;
       lease = data.lease_id;
       nextCheck = started + renewMs;
       expires = started + playMs;
@@ -355,7 +356,7 @@ export function createCloudPlay({getClient, storageKey, label, setPlayBlocked, r
       throw new Error("Play lease lost");
     }
     if (data.conflict) return null;
-    if (data.full === true && save?.format === "ro-survivors-run-v1") return data;
+    if (data.full === true && ["ro-survivors-run-v1", "ro-survivors-bag-v1"].includes(save?.format)) return data;
     if (!data.revision) throw new Error("Missing save revision");
     return data;
   }
@@ -401,6 +402,7 @@ export function createCloudPlay({getClient, storageKey, label, setPlayBlocked, r
   return {
     reset, claim, commit, release, valid, transferring,
     supportsRunSync: () => valid() && runSync,
+    supportsBagSync: () => valid() && bagSync,
     saveLease: () => valid() ? lease : null,
     friendLease: () => valid() && !transferring() ? lease : null,
     due: () => Date.now() >= nextCheck,
