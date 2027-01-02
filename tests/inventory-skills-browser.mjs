@@ -64,6 +64,28 @@ window.skillServices = {
   },
   shop:()=>KU(()=>{},"skill-services"),
   smith:()=>WU("skill-services",()=>{}),
+  addTraits() {
+    const stash = Pt();
+    const piece = (uid,itemId,affixes,extra={}) => ({...Lh(itemId,ig(itemId,5)),uid,quality:5,tier:4,affixes,...extra});
+    Yo({...stash,inventory:[...stash.inventory,
+      piece("has-int",2303,[{stat:"int",value:2}]),
+      piece("has-crit",2303,[{stat:"crit",value:.02}]),
+      piece("gem-int",2303,[],{jewels:["g.int.0"]}),
+    ]});
+  },
+  dropTraits() {
+    const stash = Pt();
+    Yo({...stash,inventory:stash.inventory.filter(item => !["has-int","has-crit","gem-int"].includes(item.uid))});
+  },
+  addForeign() {
+    const stash = Pt(), hero = st("skill-services");
+    const id = Object.keys(Ae).map(Number).find(id => au(Ae[id]) && !Ao(hero,Ae[id]));
+    Yo({...stash,inventory:[...stash.inventory,{...Lh(id,ig(id,5)),uid:"foreign",quality:5,tier:4,affixes:[]}]});
+  },
+  dropForeign() {
+    const stash = Pt();
+    Yo({...stash,inventory:stash.inventory.filter(item => item.uid !== "foreign")});
+  },
   snapshot:()=>Pt().inventory.map(item=>item.uid),
   seedBatch() {
     const hero = st("skill-services");
@@ -274,7 +296,7 @@ try {
     const shop = page.locator("#shop");
     const smith = page.locator("#smith");
     const choose = async (panel, name, exclude = false) => {
-      await panel.locator(exclude ? ".inv-skill-exclude" : ".inv-skill-picker:not(.inv-skill-exclude)").tap();
+      await panel.locator(exclude ? ".inv-skill-exclude" : ".inv-skill-picker:not(.inv-skill-exclude, .inv-trait-picker)").tap();
       const search = panel.locator(".inv-skill-search");
       await search.fill(name);
       await search.press("Enter");
@@ -283,18 +305,105 @@ try {
     const picked = () => shop.locator(".picked").count();
     const sale = shop.locator("#shop-sell-btn");
     const clearShop = shop.locator(".inv-skill-clear");
+    const shopIds = () => shop.locator("[data-uid]").evaluateAll(cells=>cells.map(c=>c.dataset.uid));
+    const shopSort = id => shop.locator('#shop-sort [data-s="'+id+'"]').click();
+    assert.equal(await shop.locator('#shop-sort [aria-pressed="true"]').getAttribute("data-s"),"gs");
+    await shopSort("new");
+    assert.deepEqual((await shopIds()).slice(0,2),["batch-49","batch-48"]);
+    await shopSort("tier");
+    await shop.locator("#shop-items-pages select").selectOption({index:1});
+    assert.deepEqual(new Set((await shopIds()).slice(-2)),new Set(["worn","plain"]));
+    assert.equal(await shop.locator(".item-cell").last().getAttribute("data-card"),"4115");
+    await shopSort("skill");
+    const shopGroups = () => shop.locator("#shop-items section").evaluateAll(els=>els.map(el=>el.dataset.skill));
+    assert.deepEqual(await shopGroups(),["bash"]);
+    assert.ok(await shop.locator('[data-skill="bash"] .inv-skill-own').isVisible());
+    assert.equal(await shop.locator('[data-uid="batch-0"] .inv-skill-pct').innerText(),"+15%");
+    await shot("shop-groups-phone");
+    await shop.locator("#shop-items-pages select").selectOption({index:1});
+    assert.deepEqual(new Set(await shopGroups()),new Set(["bash","firebolt","coldbolt","envenom","basic"]));
+    // A piece with two skills shows in both groups and is picked once.
+    await shop.locator('[data-skill="firebolt"] [data-uid="combo"]').click();
+    assert.equal(await shop.locator('.picked[data-uid="combo"]').count(),await shop.locator('[data-uid="combo"]').count());
+    assert.match(await shop.locator("#shop-total").innerText(),/^已選 1|^1/);
+    await shot("shop-groups-mixed-phone");
+    await shop.locator("#shop-items-pages select").selectOption({index:2});
+    assert.deepEqual(await shopGroups(),["","extra"]);
+    assert.equal(await shop.locator('[data-skill="extra"] [data-card]').count(),1);
+    await shop.locator("#shop-items-pages select").selectOption({index:1});
+    await shop.locator('[data-q="none"]').click();
+    const risk = shop.locator('[data-uid="risk"]');
+    assert.equal(await risk.count(),1);
+    await page.evaluate(()=>window.skillServices.addForeign());
+    await shopSort("new");
+    assert.deepEqual((await shopIds())[0],"foreign");
+    await shop.locator("#shop-only-mine").check();
+    assert.equal(await shop.locator('[data-uid="foreign"]').count(),0);
+    assert.equal(await shop.locator("[data-card]").count(),0);
+    assert.equal(await all.locator("small").innerText(),"55");
+    await shop.locator("#shop-close").click();
+    await page.evaluate(()=>window.skillServices.shop());
+    assert.ok(await shop.locator("#shop-only-mine").isChecked(),"the shop remembers its filter and order");
+    assert.equal(await shop.locator('#shop-sort [aria-pressed="true"]').getAttribute("data-s"),"new");
+    await shop.locator("#shop-only-mine").uncheck();
+    assert.equal(await shop.locator('[data-uid="foreign"]').count(),1);
+    await page.evaluate(()=>{ window.skillServices.dropForeign(); window.skillServices.addTraits(); });
+    await shopSort("gs");
+    await shop.locator('[data-f="armor"]').click();
+    const armorIds = async () => new Set(await shopIds());
+    const traitButton = shop.locator(".inv-trait-picker");
+    const trait = id => shop.locator('.inv-trait-menu [data-trait="'+id+'"]');
+    assert.deepEqual(await armorIds(),new Set(["risk","has-int","has-crit","gem-int"]));
+    await all.click();
+    assert.match(await shop.locator("#shop-total").innerText(),/4/);
+    await traitButton.tap();
+    await shot("shop-traits-phone");
+    await trait("refined").tap();
+    assert.ok(await shop.locator(".inv-trait-menu").isVisible(),"several traits can be picked in a row");
+    assert.equal(await trait("refined").getAttribute("aria-pressed"),"true");
+    assert.deepEqual(await armorIds(),new Set(["has-int","has-crit","gem-int"]));
+    await trait("int").tap();
+    assert.deepEqual(await armorIds(),new Set(["has-crit"]),"stats count from affixes and jewels");
+    await trait("crit").tap();
+    assert.equal((await armorIds()).size,0);
+    assert.ok(await sale.isDisabled(),"excluded traits remove earlier picks");
+    await trait("crit").tap();
+    assert.deepEqual(await armorIds(),new Set(["has-crit"]));
+    await page.keyboard.press("Escape");
+    assert.ok(await shop.locator(".inv-trait-menu").isHidden());
+    assert.ok(await shop.isVisible());
+    await shot("shop-traits-excluded-phone");
+    await shop.getByRole("button",{name:"取消排除 有精練"}).click();
+    await shop.getByRole("button",{name:"取消排除 +INT"}).click();
+    assert.equal((await armorIds()).size,4);
+    // Only what the filters show is sold. The hidden pick survives the sale.
+    await shop.locator('[data-uid="has-crit"]').click();
+    await shop.locator('[data-f="weapon"]').click();
+    assert.ok(await sale.isDisabled());
+    await shop.locator('[data-uid="basic"]').click();
+    await sale.click();
+    assert.match(await page.locator("#npc-text").innerText(),/另有 1 件被篩選隱藏，不會賣出/);
+    await shot("shop-hidden-picks-phone");
+    await page.locator("#npc-options button:first-of-type").click();
+    await shop.locator('[data-uid="basic"]').click();
+    await shop.locator('[data-f="all"]').click();
+    assert.ok(await sale.isEnabled(),"showing the pick again puts it up for sale");
+    await shop.locator('[data-q="none"]').click();
+    await page.evaluate(()=>window.skillServices.dropTraits());
+    await shopSort("gs");
     await choose(shop,"狂擊");
     assert.equal(await all.locator("small").innerText(),"51");
+    assert.equal(await shop.locator('[data-uid="batch-0"] .inv-skill-pct').innerText(),"+15%");
     await shop.locator('[data-q="5"]').click();
-    assert.equal(await picked(),46);
+    // The worn piece is a lower tier, so the score order puts it on the last page.
+    assert.equal(await picked(),47);
     await shop.locator("[data-next]").click();
-    assert.equal(await picked(),5);
+    assert.equal(await picked(),4);
     await shop.locator('[data-t="2"]').click();
     assert.equal(await shop.locator(".item-cell").count(),1);
     assert.ok(await all.isDisabled());
-    await sale.click();
-    assert.match(await page.locator("#npc-text").innerText(),/其他篩選條件下勾選的 51 件/);
-    await page.locator("#npc-options button:first-of-type").click();
+    assert.ok(await sale.isDisabled(),"picks hidden by the filters are not for sale");
+    assert.match(await shop.locator("#shop-total").innerText(),/另有 51 件被篩選隱藏，不會賣出/);
     await choose(shop,"火箭術",true);
     await shop.locator('[data-t="2"]').click();
     assert.equal(await all.locator("small").innerText(),"50");
@@ -307,6 +416,7 @@ try {
     await shot("shop-exclusions");
     await shop.locator('[data-f="cards"]').click();
     assert.ok(await shop.locator(".gear-skills").isHidden());
+    assert.ok(await shop.locator("#shop-sort").isHidden());
     assert.equal(await shop.locator("[data-card]").count(),1);
     await shop.locator('[data-f="all"]').click();
     await shop.getByRole("button",{name:"取消排除 狂擊"}).click();
@@ -320,7 +430,7 @@ try {
     const left=await page.evaluate(()=>window.skillServices.snapshot());
     assert.deepEqual(left,["worn","safe","combo","basic","plain","cold","risk"]);
     await clearShop.click();
-    await shop.locator(".inv-skill-picker:not(.inv-skill-exclude)").click();
+    await shop.locator(".inv-skill-picker:not(.inv-skill-exclude, .inv-trait-picker)").click();
     await shop.locator('button[data-skill="-"]').click();
     assert.deepEqual(await shop.locator("[data-uid]").evaluateAll(cells=>cells.map(c=>c.dataset.uid)),["plain"]);
     assert.equal(await shop.locator("[data-card]").count(),0);

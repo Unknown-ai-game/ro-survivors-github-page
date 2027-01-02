@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { indexInventory, inventoryPages, itemBonuses, skillCatalogue } from "../ro-survivors-frontend-2026-12-02/standalone-inventory-skills.js";
+import { indexInventory, inventoryPages, itemBonuses, itemTraits, skillCatalogue, sortGear } from "../ro-survivors-frontend-2026-12-02/standalone-inventory-skills.js";
 
 const jobs = [{id:"mage", name:"魔法師"}, {id:"thief", name:"盜賊"}, {id:"assassin", name:"刺客"}];
 const skillIds = {mage:["firebolt", "shared", "coldbolt"], thief:["throw_stone","shared"], assassin:["sonic_blow"]};
@@ -81,4 +81,36 @@ test("exclusion of any affix or socket takes precedence over a match on another 
   assert.deepEqual(inventoryPages(bag,"firebolt",false,"none").matches,[kept]);
   assert.deepEqual(inventoryPages(bag,"-",false,"none").matches,[plain]);
   assert.deepEqual(groups(inventoryPages(bag,"-",true,"none")),[""]);
+});
+
+test("the bag and the shop share one sort order, with ties left in place", () => {
+  const items = [[1,5,3,10],[2,4,4,30],[3,5,4,20],[4,4,4,40],[5,5,4,20]].map(([uid,quality,tier,score]) => ({uid,quality,tier,score}));
+  const order = mode => sortGear([...items],mode,item => item.tier,item => item.score).map(item => item.uid);
+  assert.deepEqual(order("gs"),[4,2,3,5,1]);
+  assert.deepEqual(order("skill"),order("gs"));
+  assert.deepEqual(order("quality"),[3,5,1,4,2]);
+  assert.deepEqual(order("tier"),[3,5,4,2,1]);
+  assert.deepEqual(order("new"),[5,4,3,2,1]);
+});
+
+test("the shop's cards follow the gear, as their own last group when grouped", () => {
+  const cards = [[4115,2],[4001,1]], piece = gear(1,"firebolt");
+  const bag = index([piece]);
+  assert.deepEqual(inventoryPages(bag,"",false,"none",cards,"cards").pages,[[{items:[piece,...cards]}]]);
+  assert.deepEqual(groups(inventoryPages(bag,"",true,"none",cards,"cards")),["firebolt","extra"]);
+  assert.deepEqual(groups(inventoryPages(bag,"",true,"none")),["firebolt"]);
+});
+
+test("traits come from refine, jewels, cards and every stat a piece improves", () => {
+  const baseline = {int:1, str:1, critChance:.03, damageReduction:0, maxHp:0, maxHpPct:0, ext:{}};
+  const add = (key, value) => ({apply: (stats, scale) => { stats[key] += value * scale; }});
+  const traits = (item, ...bonuses) => [...itemTraits(item,{bonuses:() => bonuses},baseline)];
+  assert.deepEqual(traits({refine:0,jewels:[null],cards:[null]}),[]);
+  assert.deepEqual(traits({refine:4,jewels:[null,"g.int.0"],cards:[null,4115]}),["refined","jewels","cards"]);
+  assert.deepEqual(traits({},add("int",2),add("critChance",.01),add("maxHpPct",.05)),["int","crit","hp"]);
+  assert.deepEqual(traits({},add("damageReduction",-.1)),[],"a penalty is not a bonus");
+  assert.equal(baseline.int,1);
+  const items = [gear(1,"firebolt"),gear(2,"firebolt")];
+  const left = indexInventory(items,catalogue(["mage"]),rules,new Set(),item => item.uid === 1);
+  assert.deepEqual(left.items,[items[1]]);
 });
