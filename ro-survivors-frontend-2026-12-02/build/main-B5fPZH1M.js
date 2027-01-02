@@ -10873,15 +10873,23 @@ const loadRaidBattle = async stage => {
   ...raidEffects(game, boss=>boss ? d(boss.def.name) : uiText("大型遠征")),
   cell: dt/2,
   zone(radius){ const zone=game.zoneDecal("circle",0); zone.setTint(.45,1,.25); zone.w=zone.h=2*radius; return zone; },
-  portal(x, y, radius){
+  portal(x, y, radius, label){
     const ring=game.zoneDecal("ring",.88), glow=game.zoneDecal("circle",0), parts=[ring,glow];
     for(const part of parts){ part.x=x; part.y=y; part.w=part.h=2*radius; part.setTint(.35,.8,1); }
     ring.progress=1;
     H.play("ef_portal",.5);
+    let gone=false;
+    // Several portals at once carry the name of the place they lead to, with effects off too.
+    if(label){
+      const text=new pw({text:label,style:{fontFamily:"Nunito, Segoe UI, sans-serif",fontSize:15,fontWeight:"800",fill:0xffffff,stroke:{color:0x10182c,width:4}},resolution:2}), view=new be;
+      text.anchor.set(.5,1);
+      view.addChild(text);
+      game.addFx({view,upright:true,lift:64,anchor:{x,y},update:()=>gone},true);
+    }
     return {
       // Light keeps spreading from the middle, so it reads as open from afar.
       update(time){ glow.progress=time*.8%1; glow.alpha=.55+.25*Math.sin(time*5); },
-      dispose(){ for(const part of parts)part.dispose(); },
+      dispose(){ gone=true; for(const part of parts)part.dispose(); },
     };
   },
   // The blue trail that story quests lay along the walkable way to their target.
