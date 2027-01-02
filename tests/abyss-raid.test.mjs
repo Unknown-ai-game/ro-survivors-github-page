@@ -405,3 +405,184 @@ test("changing floors is the only jump the wall check lets through", () => {
   assert.equal(keepPyramidPlayerOnSide(game, 0, 0), true);
   assert.equal(game.player.x, 0);
 });
+
+// A stage that uses everything a floor can change: an opening without a boss, four
+// rooms in the order the leader likes, and a last floor that is only its boss.
+const ROUTE_STAGE = {
+  ...ABYSS_STAGE,
+  bosses: ["dolor", "maero", "despero", "odium", "thanatos"].map(id => ({ t: 0, id })),
+  raidRoute: { choose: [1, 2, 3, 4], last: 5, secs: 30, leave: 3, radius: 2 },
+  raidFloors: [
+    { title: "0", start: [10, 10], secs: 90, boss: null },
+    ...["dolor", "maero", "despero", "odium"].map((boss, i) => ({ title: String(i + 1), start: [110 + 100 * i, 10], secs: 60, bossSecs: 180, boss })),
+    { title: "5", start: [600, 10], secs: 0, boss: "thanatos" },
+  ].map(floor => ({ ...floor, gates: [[0, 50], [20, 50], [40, 50], [60, 50]] })),
+};
+const routeRun = (options = {}) => {
+  const fight = run({ script: ROUTE_STAGE, ...options });
+  const { game, raid } = fight;
+  if (options.leader) game.standaloneParty = { room: { leader: options.leader,
+    members: [options.me, ...options.mates].map(mid => ({ mid, online: true })) } };
+  const place = id => id === raid.me ? game.player : game.coop.mates.get(id).avatar;
+  return { ...fight, place,
+    stand(floor, id = raid.me) { const { x, y } = raid.gates.find(gate => gate.floor === floor); Object.assign(place(id), { x, y }); },
+    away(id = raid.me) { Object.assign(place(id), { x: -9999, y: -9999 }); },
+    beat() { const [boss] = game.bosses; game.kill(boss); fight.advance(.05); return boss.def.id; } };
+};
+const wire = raid => JSON.parse(JSON.stringify(raid.frame()));
+const orders = (left, done = []) => left.length ? left.flatMap(at => orders(left.filter(n => n !== at), [...done, at])) : [done];
+
+test("the leader may take the rooms in any order, and the last floor always comes last", () => {
+  const all = orders([1, 2, 3, 4]);
+  assert.equal(all.length, 24);
+  for (const order of all) {
+    const { game, raid, advance, stand, beat } = routeRun(), met = [];
+    advance(90.1);
+    assert.equal(game.bosses.length, 0, "the opening has no boss");
+    for (const [i, floor] of [...order, 5].entries()) {
+      assert.deepEqual(raid.gates.map(gate => gate.floor), i < 4 ? [1, 2, 3, 4].filter(n => !order.slice(0, i).includes(n)) : [5]);
+      assert.ok(raid.state.gateAt > 0);
+      stand(floor);
+      advance(3.1);
+      assert.equal(raid.state.floor, floor);
+      assert.deepEqual([raid.state.gateAt, raid.state.moveAt, raid.pick], [0, 0, 0]);
+      const { start } = ROUTE_STAGE.raidFloors[floor];
+      assert.deepEqual([game.player.x / 32, game.player.y / 32], [start[0] + .5, start[1] + .5]);
+      // The strength of the monsters depends on how many floors came before, not on which.
+      assert.ok(Math.abs(game.waveTime - (90 + 60 * i)) < .3, `${order}: ${game.waveTime}`);
+      if (floor !== 5) { advance(59.5); assert.equal(game.bosses.length, 0); advance(.6); }
+      assert.ok(Math.abs(game.mvpUntil - game.time - (floor === 5 ? 300 : 180)) < .4, "each floor has its own limit");
+      assert.equal(game.nextBoss, i + 1);
+      met.push(beat());
+    }
+    assert.deepEqual(met, [...order.map(n => ["dolor", "maero", "despero", "odium"][n - 1]), "thanatos"]);
+    assert.equal(game.nextBoss, game.script.bosses.length, "the engine wins after this one");
+    advance(40);
+    assert.deepEqual([raid.state.floor, raid.state.gateAt], [5, 0]);
+  }
+  assert.deepEqual(ROUTE_STAGE.bosses.map(({ id, t }) => [id, t]), ["dolor", "maero", "despero", "odium", "thanatos"].map(id => [id, 0]), "the stage itself stays as it was");
+});
+
+test("only the leader picks, and stepping out or changing portals starts the wait over", () => {
+  const { game, raid, advance, stand, away } = routeRun({ me: 1, mates: [2, 3], leader: 2 });
+  for (const id of [1, 2, 3]) away(id);
+  advance(90.1);
+  stand(1, 1);
+  stand(1, 3);
+  advance(5);
+  assert.deepEqual([raid.pick, raid.state.moveAt, raid.state.floor], [0, 0, 0], "the others do not count");
+  stand(3, 2);
+  advance(2);
+  assert.equal(raid.pick, 3);
+  away(2);
+  advance(.1);
+  assert.deepEqual([raid.pick, raid.state.moveAt], [0, 0]);
+  stand(3, 2);
+  advance(2);
+  stand(4, 2);
+  advance(2);
+  assert.deepEqual([raid.pick, raid.state.floor], [4, 0]);
+  advance(1.1);
+  assert.equal(raid.state.floor, 4);
+  assert.equal(game.log.filter(text => text.startsWith("3 秒後")).length, 3, "every pick is announced");
+});
+
+test("anyone alive can pick while the leader is down, and the next one online when the leader is gone", () => {
+  const fallen = routeRun({ me: 1, mates: [2, 3], leader: 2 });
+  for (const id of [1, 2, 3]) fallen.away(id);
+  fallen.advance(90.1);
+  fallen.game.coop.mates.get(2).hp = 0;
+  assert.equal(fallen.raid.decider, null);
+  fallen.stand(2, 3);
+  fallen.advance(1);
+  fallen.stand(1, 1);
+  fallen.advance(2.1);
+  assert.equal(fallen.raid.state.floor, 2, "the first pick holds while somebody stands there");
+
+  const gone = routeRun({ me: 1, mates: [2, 3], leader: 2 });
+  gone.game.standaloneParty.room.members[1].online = false;
+  assert.equal(gone.raid.decider, 1);
+});
+
+test("nobody choosing takes the first room left, and never loses the run", () => {
+  const { game, raid, advance, away, beat } = routeRun();
+  game.events.onGameOver = () => assert.fail("waiting is no defeat");
+  away();
+  advance(90.1);
+  assert.ok(Math.abs(game.timeUp - game.time - 30) < .2);
+  advance(28);
+  assert.deepEqual([raid.state.floor, raid.missedGate], [0, false]);
+  for (const floor of [1, 2, 3, 4]) {
+    advance(3);
+    assert.equal(raid.state.floor, floor);
+    away();
+    advance(60);
+    beat();
+    advance(28);
+  }
+  advance(3);
+  assert.equal(raid.state.floor, 5);
+});
+
+test("teammates, late arrivals and the next host all follow the route of the host", () => {
+  const host = routeRun({ me: 1, mates: [2], leader: 1 });
+  const mate = routeRun({ me: 2, mates: [1], leader: 1, replica: true });
+  host.away();
+  host.advance(90.1);
+  mate.raid.sync(wire(host.raid));
+  assert.deepEqual(mate.raid.gates.map(gate => gate.floor), [1, 2, 3, 4]);
+  host.stand(4);
+  host.advance(1);
+  mate.raid.sync(wire(host.raid));
+  assert.equal(mate.raid.pick, 4);
+  mate.advance(.05);
+  assert.ok(mate.game.log.some(text => text === "3 秒後全隊前往4"));
+  host.advance(2.1);
+  host.advance(60.1);
+  host.beat();
+  host.stand(2);
+  host.advance(3.1);
+  // This one missed the whole fourth room.
+  mate.raid.sync(wire(host.raid));
+  assert.deepEqual([mate.raid.visited, mate.raid.floor], [[0, 4, 2], 2]);
+  assert.deepEqual(mate.game.script.bosses.map(({ id }) => id), ["odium", "maero", "dolor", "despero", "thanatos"]);
+  // Broken routes are ignored whole.
+  const before = JSON.stringify([mate.raid.visited, mate.raid.state]);
+  for (const change of [{ path: undefined }, { path: [0, 4] }, { path: [0, 2, 2] }, { path: [4, 2] }, { path: [0, 9, 2] }, { pick: -1 }, { pick: "1" }, { pick: 6 }])
+    mate.raid.sync({ ...wire(host.raid), time: host.raid.state.time + 9, ...change });
+  assert.equal(JSON.stringify([mate.raid.visited, mate.raid.state]), before);
+  // The host leaves in the middle of the room.
+  mate.game.nextBoss = 1;
+  mate.game.coop.replica = false;
+  mate.game.takeHost();
+  mate.advance(60.1);
+  assert.equal(mate.game.bosses[0].def.id, "maero");
+  mate.beat();
+  assert.deepEqual(mate.raid.gates.map(gate => gate.floor), [1, 3]);
+});
+
+test("the Abyss Lake and the abbey send the same frame as before", () => {
+  const keys = ["time", "target", "forced", "until", "shout", "barrier", "shield", "expires", "stun", "cast", "at", "victim", "hit", "attack",
+    "struck", "hitAt", "floor", "floorAt", "moveAt", "gateAt", "nextMark", "marked", "markId", "markAt", "threat", "pools"];
+  for (const script of [ABYSS_STAGE, ABBEY_STAGE]) assert.deepEqual(Object.keys(run({ script }).raid.frame()), keys);
+});
+
+test("the panel tells the leader to choose, the others to wait, and everyone where they go", () => {
+  let line;
+  const Shown = abyssBattle(Engine, () => ({ cell: 32, status: (_, label) => { line = label; } }));
+  for (const [leader, waiting] of [[1, "走進傳送點，選擇下一層 "], [2, "等待隊長選擇下一層 "]]) {
+    const game = new Shown({ me: 1, mates: [2], script: ROUTE_STAGE });
+    game.prepareRaid("knight", []);
+    game.setDifficulty(raidTrip(ABYSS_RAID).diff);
+    game.standaloneParty = { room: { leader, members: [1, 2].map(mid => ({ mid, online: true })) } };
+    const { raid } = game;
+    game.step(.05);
+    assert.ok(line.startsWith("傳送點開啟 "), line);
+    for (const hero of [game.player, game.coop.mates.get(2).avatar]) Object.assign(hero, { x: -9999, y: -9999 });
+    for (let i = 0; i < 1810; i++) game.step(.05);
+    assert.ok(line.startsWith(waiting), line);
+    Object.assign(leader === 1 ? game.player : game.coop.mates.get(2).avatar, raid.gates.map(({ x, y }) => ({ x, y }))[1]);
+    game.step(.05);
+    assert.ok(line.startsWith("前往2 "), line);
+  }
+});
