@@ -6,6 +6,31 @@ const NONE = "-";
 const PAGE_SIZE = 48;
 const GROUP_LIMIT = 5;
 
+// Stats offered as exclusions: id, name in each language, and the stat fields behind it.
+const GEAR_STATS = [
+  ["str", ["STR", "STR", "STR", "FOR", "STR"]],
+  ["agi", ["AGI", "AGI", "AGI", "AGI", "AGI"]],
+  ["vit", ["VIT", "VIT", "VIT", "VIT", "VIT"]],
+  ["int", ["INT", "INT", "INT", "INT", "INT"]],
+  ["dex", ["DEX", "DEX", "DEX", "DES", "DEX"]],
+  ["luk", ["LUK", "LUK", "LUK", "SOR", "LUK"]],
+  ["crit", ["Crítico", "Critical", "爆擊", "Crítico", "クリティカル"], ["critChance"]],
+  ["critDmg", ["Daño crítico", "Critical damage", "爆擊傷害", "Dano crítico", "クリティカルダメージ"], ["critMult"]],
+  ["haste", ["Celeridad", "Haste", "冷卻縮減", "Aceleração", "ヘイスト"]],
+  ["cast", ["Rapidez de casteo", "Cast speed", "詠唱速度", "Velocidade de conjuração", "詠唱速度"], ["castHaste"]],
+  ["area", ["Área", "Area", "範圍", "Área", "範囲"], ["areaMult"]],
+  ["pierce", ["Perforación", "Pierce", "貫穿", "Perfuração", "貫通"], ["pierceChance"]],
+  ["damage", ["Daño", "Damage", "傷害", "Dano", "ダメージ"],
+    ["damageMult", "bossUndeadMult", "bossEliteMult", "dotDmg", "lowHpDamage"]],
+  ["hp", ["HP máximo", "Max HP", "最大 HP", "HP máximo", "最大HP"], ["maxHp", "maxHpPct"]],
+  ["regen", ["Regeneración", "Regeneration", "HP 回復", "Regeneração", "自然回復"], ["regen", "regenMoving", "regenStill"]],
+  ["armor", ["Armadura", "Armor", "護甲", "Armadura", "アーマー"]],
+  ["reduction", ["Reducción de daño", "Damage reduction", "傷害減免", "Redução de dano", "ダメージ軽減"], ["damageReduction"]],
+  ["flee", ["Flee", "Flee", "迴避", "Flee", "Flee"]],
+  ["speed", ["Velocidad", "Move speed", "移動速度", "Velocidade", "移動速度"], ["speedMult"]],
+  ["discovery", ["Descubrimiento", "Discovery", "尋寶率", "Descoberta", "発見率"]],
+];
+
 export function skillCatalogue(jobs, lineage, skillsFor, skillInfo, basicName) {
   const catalogue = new Map();
   const mine = new Set(lineage);
@@ -43,13 +68,28 @@ export function itemBonuses(item, rules) {
   return values;
 }
 
-export function indexInventory(items, catalogue, rules, excluded = new Set()) {
+// Every trait a piece can be excluded by: refine, jewels, cards and the stats it raises.
+// `baseline` holds neutral stats. Applying a bonus to a copy shows which ones it improves.
+export function itemTraits(item, rules, baseline) {
+  const traits = new Set();
+  if (item.refine > 0) traits.add("refined");
+  if (item.jewels?.some(Boolean)) traits.add("jewels");
+  if (item.cards?.some(Boolean)) traits.add("cards");
+  const stats = { ...baseline, ext: { ...baseline.ext } };
+  for (const bonus of rules.bonuses(item)) bonus.apply(stats, 1);
+  for (const [id, , keys = [id]] of GEAR_STATS) {
+    if (keys.some(key => stats[key] > baseline[key])) traits.add(id);
+  }
+  return traits;
+}
+
+export function indexInventory(items, catalogue, rules, excluded = new Set(), isExcluded = null) {
   const bonuses = new Map(), buckets = new Map(), boosted = [], plain = [];
   const included = [];
   for (const item of items) {
     const values = itemBonuses(item, rules);
     bonuses.set(item, values);
-    if (excluded.size && [...values.keys()].some(id => excluded.has(id))) continue;
+    if (excluded.size && [...values.keys()].some(id => excluded.has(id)) || isExcluded?.(item)) continue;
     included.push(item);
     if (!values.size) { plain.push(item); continue; }
     boosted.push(item);
@@ -69,23 +109,36 @@ export function indexInventory(items, catalogue, rules, excluded = new Set()) {
   return { items: included, bonuses, buckets, boosted, plain, groups };
 }
 
+// Sorts in place. Skill groups list their items by score.
+export function sortGear(items, mode, tierOf, scoreOf) {
+  if (mode === "new") return items.reverse();
+  const scores = new Map(items.map(item => [item, scoreOf(item)]));
+  const score = (a, b) => scores.get(b) - scores.get(a);
+  const quality = (a, b) => (b.quality ?? 0) - (a.quality ?? 0);
+  const tier = (a, b) => tierOf(b) - tierOf(a);
+  return items.sort(mode === "quality" ? (a, b) => quality(a, b) || tier(a, b) || score(a, b)
+    : mode === "tier" ? (a, b) => tier(a, b) || quality(a, b) || score(a, b) : score);
+}
+
 function filtered(index, filter) {
   if (filter === NONE) return index.plain;
   if (filter === ANY) return index.boosted;
   return filter ? index.buckets.get(filter) ?? [] : index.items;
 }
 
-export function inventoryPages(index, filter, grouped, plainName) {
+// `extra` holds entries without skills (the shop's cards). They always come last.
+export function inventoryPages(index, filter, grouped, plainName, extra = [], extraName = "") {
   const matches = filtered(index, filter);
   if (!grouped) {
-    const pages = [];
-    for (let i = 0; i < matches.length; i += PAGE_SIZE) {
-      pages.push([{ items: matches.slice(i, i + PAGE_SIZE) }]);
+    const pages = [], entries = extra.length ? matches.concat(extra) : matches;
+    for (let i = 0; i < entries.length; i += PAGE_SIZE) {
+      pages.push([{ items: entries.slice(i, i + PAGE_SIZE) }]);
     }
     return { matches, pages };
   }
   const groups = index.groups.filter(g => !filter || filter === ANY || g.id === filter);
   if ((!filter || filter === NONE) && index.plain.length) groups.push({ id: "", name: plainName, items: index.plain });
+  if (extra.length) groups.push({ id: "extra", name: extraName, items: extra });
   const pages = [];
   let page = [], cells = 0;
   for (const group of groups) {
@@ -120,6 +173,16 @@ function labels(tr) {
     empty: tr("Sin resultados", "No matches", "找不到相符的技能", "Sem resultados", "一致するスキルなし"),
     exclude: tr("Excluir habilidad", "Exclude skill", "排除技能", "Excluir habilidade", "除外するスキル"),
     excluded: tr("Excluidas", "Excluded", "已排除", "Excluídas", "除外中"),
+    traits: tr("Excluir por atributo", "Exclude traits", "排除條件", "Excluir por atributo", "除外する条件"),
+    state: tr("Estado", "Condition", "狀態", "Estado", "状態"),
+    stats: tr("Bonificaciones", "Bonuses", "加成", "Bônus", "ボーナス"),
+    noTraits: tr("Nada que excluir", "Nothing to exclude", "沒有可排除的條件", "Nada para excluir", "除外できる条件なし"),
+    traitNames: new Map([
+      ["refined", tr("Refinado", "Refined", "有精練", "Refinado", "精錬済み")],
+      ["jewels", tr("Con gemas", "Has jewels", "有鑲寶石", "Com gemas", "宝石あり")],
+      ["cards", tr("Con cartas", "Has cards", "有插卡片", "Com cartas", "カードあり")],
+      ...GEAR_STATS.map(([id, names]) => [id, "+" + tr(...names)]),
+    ]),
     restore: tr("Incluir", "Include", "取消排除", "Incluir", "除外を解除"),
     count: n => n === 1 ? tr("1 objeto", "1 item", "1 件", "1 item", "1個") :
       tr(`${n} objetos`, `${n} items`, `${n} 件`, `${n} itens`, `${n}個`),
@@ -153,7 +216,17 @@ function action(cls, text, click, label) {
 export function createInventorySkills({ root, translate, catalogue, rules, redraw, allowExclude = false }) {
   const l = labels(translate);
   let filter = "", index, excluding = false;
-  const excluded = new Set();
+  const excluded = new Set(), excludedTraits = new Set();
+  const withTraits = allowExclude && !!rules.bonuses;
+  const baseline = withTraits ? rules.baseline() : null;
+  // Gear may change between refreshes, so its traits are only kept until the next one.
+  let traitCache = new Map(), listed = [];
+  function traitsOf(item) {
+    let traits = traitCache.get(item);
+    if (!traits) traitCache.set(item, traits = itemTraits(item, rules, baseline));
+    return traits;
+  }
+  const hasExcludedTrait = item => excludedTraits.size > 0 && [...traitsOf(item)].some(id => excludedTraits.has(id));
   const row = element("div", "inv-sort inv-skill-row");
   const picker = action("inv-chip inv-skill-picker", "", () => menu.hidden || excluding ? open() : close(true));
   const clear = action("inv-chip inv-skill-clear", "×", () => choose(""), l.clear);
@@ -183,7 +256,18 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     exclude.setAttribute("aria-expanded", "false");
     row.append(exclude);
   }
+  const traits = action("inv-chip inv-skill-picker inv-trait-picker", l.traits,
+    () => traitMenu.hidden ? openTraits() : close(true));
+  const traitMenu = element("div", "inv-skill-menu inv-trait-menu");
+  traitMenu.id = root.id + "-traits";
+  traitMenu.hidden = true;
+  if (withTraits) {
+    traits.setAttribute("aria-controls", traitMenu.id);
+    traits.setAttribute("aria-expanded", "false");
+    row.append(traits);
+  }
   row.append(count, menu);
+  if (withTraits) row.append(traitMenu);
   if (allowExclude) row.append(excludedList);
 
   root.replaceChildren(row);
@@ -243,21 +327,60 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
     list.scrollTop = 0;
   }
 
+  // Several traits are often excluded together, so this menu stays open after each pick.
+  function openTraits(focusId) {
+    close();
+    const counts = new Map();
+    for (const item of listed) for (const id of traitsOf(item)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    traitMenu.replaceChildren();
+    const ids = [...l.traitNames.keys()].filter(id => counts.has(id) || excludedTraits.has(id));
+    const states = ["refined", "jewels", "cards"];
+    for (const [name, part] of [[l.state, ids.filter(id => states.includes(id))], [l.stats, ids.filter(id => !states.includes(id))]]) {
+      if (!part.length) continue;
+      const options = element("div", "inv-skill-choices");
+      for (const id of part) {
+        const on = excludedTraits.has(id);
+        const chip = action("inv-chip" + (on ? " active" : ""), l.traitNames.get(id), () => {
+          if (on) excludedTraits.delete(id); else excludedTraits.add(id);
+          redraw();
+          openTraits(id);
+        });
+        chip.dataset.trait = id;
+        chip.setAttribute("aria-pressed", String(on));
+        chip.append(element("small", "", counts.get(id) ?? 0));
+        options.append(chip);
+      }
+      traitMenu.append(element("div", "inv-trait-title", name), options);
+    }
+    if (!ids.length) traitMenu.append(element("div", "empty-note", l.noTraits));
+    traitMenu.hidden = false;
+    traits.setAttribute("aria-expanded", "true");
+    traits.classList.add("active");
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
+    if (focusId) traitMenu.querySelector(`[data-trait="${focusId}"]`)?.focus({ preventScroll: true });
+    else traitMenu.scrollIntoView({ block: "nearest" });
+  }
+
   function outside(event) {
     if (!row.contains(event.target)) close();
   }
 
   function close(focus = false) {
-    menu.hidden = true;
+    const inTraits = !traitMenu.hidden;
+    menu.hidden = traitMenu.hidden = true;
+    traits.setAttribute("aria-expanded", "false");
+    traits.classList.remove("active");
     picker.setAttribute("aria-expanded", "false");
     exclude.setAttribute("aria-expanded", "false");
     exclude.classList.remove("active");
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("focusin", outside, true);
-    if (focus) (excluding ? exclude : picker).focus({ preventScroll: true });
+    if (focus) (inTraits ? traits : excluding ? exclude : picker).focus({ preventScroll: true });
   }
 
   function open(excludeMode = false) {
+    close();
     excluding = excludeMode;
     search.value = "";
     menu.hidden = false;
@@ -282,7 +405,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
 
   search.oninput = listSkills;
   row.onkeydown = event => {
-    if (menu.hidden || event.isComposing) return;
+    if (menu.hidden && traitMenu.hidden || event.isComposing) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -298,7 +421,9 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   function refresh(items, hidden = false) {
     close();
     root.hidden = hidden;
-    index = indexInventory(items, catalogue, rules, excluded);
+    traitCache = new Map();
+    listed = items;
+    index = indexInventory(items, catalogue, rules, excluded, hasExcludedTrait);
     const matches = filtered(index, filter);
     const info = catalogue.get(filter);
     picker.textContent = filter === NONE ? l.plain : filter === ANY ? l.boosted : info?.name || filter || l.all;
@@ -309,22 +434,30 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
       l.skills(index.groups.length) + " · " + l.count(index.items.length);
     if (allowExclude) {
       excludedList.replaceChildren();
-      if (excluded.size) excludedList.append(l.excluded);
-      for (const id of excluded) {
-        const name = catalogue.get(id)?.name ?? id;
-        excludedList.append(action("inv-chip", name + " ×", () => {
-          excluded.delete(id);
-          redraw();
-          exclude.focus({ preventScroll: true });
-        }, l.restore + " " + name));
-      }
+      if (excluded.size || excludedTraits.size) excludedList.append(l.excluded);
+      const addChip = (set, id, name, button) => excludedList.append(action("inv-chip", name + " ×", () => {
+        set.delete(id);
+        redraw();
+        button.focus({ preventScroll: true });
+      }, l.restore + " " + name));
+      for (const id of excluded) addChip(excluded, id, catalogue.get(id)?.name ?? id, exclude);
+      for (const id of excludedTraits) addChip(excludedTraits, id, l.traitNames.get(id), traits);
     }
     return matches;
   }
 
-  function renderBag({ items, grouped, grid, pager, scope, cell, afterRender }) {
+  function renderBag({ items, ...view }) {
     refresh(items);
-    const { pages } = inventoryPages(index, filter, grouped, l.plain);
+    renderPages(index, view);
+  }
+
+  // Draws part of the refreshed items. The filter menu keeps its full counts.
+  function renderItems({ items, ...view }) {
+    renderPages(indexInventory(items, catalogue, rules, excluded, hasExcludedTrait), view);
+  }
+
+  function renderPages(index, { grouped, grid, pager, scope, cell, afterRender, extra, extraName }) {
+    const { pages } = inventoryPages(index, filter, grouped, l.plain, extra, extraName);
     grid.classList.toggle("inv-grouped", grouped);
     pager.showPages(pages.length, scope, page => {
       grid.replaceChildren();
@@ -347,7 +480,7 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
           grid.append(section);
         }
         target.innerHTML = entries.map(item => {
-          const value = index.bonuses.get(item).get(group?.id || filter);
+          const value = index.bonuses.get(item)?.get(group?.id || filter);
           const badge = value > 0 ? "+" + Math.round(value * 1000) / 10 + "%" : "";
           return cell(item, badge);
         }).join("");
@@ -357,10 +490,11 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
   }
 
   return {
-    refresh, renderBag, close, sortLabel: l.skill,
+    refresh, renderBag, renderItems, close, sortLabel: l.skill,
     resetFilter() { filter = ""; },
     hide() { close(); root.hidden = true; },
     isExcluded(item) {
+      if (hasExcludedTrait(item)) return true;
       if (!excluded.size) return false;
       const bonuses = index.bonuses.get(item) ?? itemBonuses(item, rules);
       return [...bonuses.keys()].some(id => excluded.has(id));
@@ -371,6 +505,6 @@ export function createInventorySkills({ root, translate, catalogue, rules, redra
       return filter === NONE ? !bonuses.size : filter === ANY ? !!bonuses.size : bonuses.has(filter);
     },
     get active() { return !!filter; },
-    get scope() { return [filter, ...excluded].join("/"); },
+    get scope() { return [filter, ...excluded, ...excludedTraits].join("/"); },
   };
 }
